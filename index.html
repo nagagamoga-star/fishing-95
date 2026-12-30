@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fishing 95</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #008080; font-family: Tahoma, Verdana, sans-serif; font-size: 13px; color: #000; padding: 12px; }
+  .window { background: #c0c0c0; border: 2px solid; border-color: #fff #404040 #404040 #fff; box-shadow: 2px 2px 0 #00000055; margin: 0 auto 12px; max-width: 720px; }
+  .titlebar { background: linear-gradient(90deg, #000080, #1084d0); color: #fff; font-weight: bold; padding: 4px 8px; display: flex; justify-content: space-between; }
+  .body { padding: 10px; }
+  .pond { background: linear-gradient(#87ceeb 0 35%, #1e6f9e 35% 100%); border: 2px solid; border-color: #404040 #fff #fff #404040; height: 220px; position: relative; overflow: hidden; }
+  .bobber { position: absolute; left: 55%; top: 34%; font-size: 22px; transition: top .15s; }
+  .bobber.dip { top: 40%; }
+  .fish-swim { position: absolute; font-size: 20px; animation: swim 9s linear infinite; }
+  @keyframes swim { from { left: -8%; } to { left: 105%; } }
+  button { background: #c0c0c0; border: 2px solid; border-color: #fff #404040 #404040 #fff; padding: 6px 14px; font: inherit; cursor: pointer; min-height: 36px; }
+  button:active:not(:disabled) { border-color: #404040 #fff #fff #404040; }
+  button:disabled { color: #808080; text-shadow: 1px 1px 0 #fff; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .status { background: #fff; border: 2px solid; border-color: #404040 #fff #fff #404040; padding: 6px 8px; flex: 1; min-width: 200px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .card { background: #fff; border: 2px solid; border-color: #404040 #fff #fff #404040; padding: 8px; }
+  .card .name { font-weight: bold; }
+  .muted { color: #555; }
+  .log { background: #fff; border: 2px solid; border-color: #404040 #fff #fff #404040; height: 110px; overflow-y: auto; padding: 6px 8px; }
+  .taskbar { position: fixed; left: 0; right: 0; bottom: 0; background: #c0c0c0; border-top: 2px solid #fff; padding: 4px 8px; display: flex; gap: 8px; align-items: center; }
+  .coins { font-weight: bold; }
+  body { padding-bottom: 52px; }
+</style>
+</head>
+<body>
+
+<div class="window">
+  <div class="titlebar"><span>🎣 Fishing 95 — Pond</span><span>_ □ ✕</span></div>
+  <div class="body">
+    <div class="pond" id="pond">
+      <div class="fish-swim" style="top:55%">🐟</div>
+      <div class="fish-swim" style="top:72%; animation-delay:-4s">🐠</div>
+      <div class="bobber" id="bobber" hidden>🔴</div>
+    </div>
+    <div class="row">
+      <button id="castBtn">CAST LINE</button>
+      <button id="reelBtn" disabled>REEL!</button>
+      <div class="status" id="status">Cast your line, then reel the instant the bobber dips. Faster = more coins.</div>
+    </div>
+    <div class="row muted" id="stats"></div>
+  </div>
+</div>
+
+<div class="window">
+  <div class="titlebar"><span>🛒 Tackle Shop</span><span>_ □ ✕</span></div>
+  <div class="body"><div class="grid" id="shop"></div></div>
+</div>
+
+<div class="window">
+  <div class="titlebar"><span>📖 Fish Collection</span><span>_ □ ✕</span></div>
+  <div class="body"><div class="grid" id="collection"></div></div>
+</div>
+
+<div class="window">
+  <div class="titlebar"><span>📋 Fishing Log</span><span>_ □ ✕</span></div>
+  <div class="body">
+    <div class="log" id="log"></div>
+    <div class="row"><button id="resetBtn">Reset game</button></div>
+  </div>
+</div>
+
+<div class="taskbar">
+  <button><b>Start</b></button>
+  <span class="coins" id="coins"></span>
+  <span class="muted" id="clock"></span>
+</div>
+
+<script>
+const SPECIES = [
+  { name: 'Minnow',        emoji: '🐟', value: 3,    weight: 100 },
+  { name: 'Perch',         emoji: '🐠', value: 8,    weight: 70 },
+  { name: 'Bream',         emoji: '🐡', value: 15,   weight: 50 },
+  { name: 'Catfish',       emoji: '🐟', value: 25,   weight: 36 },
+  { name: 'Barramundi',    emoji: '🐠', value: 45,   weight: 24 },
+  { name: 'Mangrove Jack', emoji: '🐡', value: 80,   weight: 15 },
+  { name: 'Coral Trout',   emoji: '🐠', value: 140,  weight: 9 },
+  { name: 'Spanish Mackerel', emoji: '🐟', value: 240, weight: 5 },
+  { name: 'Golden Snapper', emoji: '✨🐠', value: 450, weight: 2.5 },
+  { name: 'Pond Leviathan', emoji: '🐉', value: 1500, weight: 0.6 },
+];
+const UPGRADES = [
+  { id: 'rod',   name: 'Better Rod',   desc: '+25% catch value per level', base: 50,  growth: 1.8 },
+  { id: 'bait',  name: 'Fancy Bait',   desc: 'Bites come faster',          base: 40,  growth: 1.8 },
+  { id: 'lure',  name: 'Lucky Lure',   desc: 'Rarer fish more often',      base: 120, growth: 2.1 },
+  { id: 'auto',  name: 'Auto Fisher',  desc: 'Catches fish while you idle (and offline, up to 8h)', base: 200, growth: 2.2 },
+];
+const KEY = 'fishing95-save-v1';
+let state = load();
+let phase = 'idle'; // idle | waiting | bite
+let biteTimer = null, biteAt = 0;
+
+function fresh() { return { coins: 0, caught: {}, totalCaught: 0, levels: { rod:0, bait:0, lure:0, auto:0 }, lastSeen: Date.now() }; }
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.levels) return s; } catch (e) {}
+  return fresh();
+}
+function save() { state.lastSeen = Date.now(); localStorage.setItem(KEY, JSON.stringify(state)); }
+function cost(u) { return Math.round(u.base * Math.pow(u.growth, state.levels[u.id])); }
+function pickFish() {
+  const luck = 1 + state.levels.lure * 0.35;
+  let total = 0; const weights = SPECIES.map((s, i) => { const w = s.weight * Math.pow(luck, i / 3); total += w; return w; });
+  let r = Math.random() * total;
+  for (let i = 0; i < SPECIES.length; i++) { r -= weights[i]; if (r <= 0) return SPECIES[i]; }
+  return SPECIES[0];
+}
+function landFish(mult, source) {
+  const fish = pickFish();
+  const coins = Math.max(1, Math.round(fish.value * (1 + state.levels.rod * 0.25) * mult));
+  state.coins += coins; state.totalCaught++;
+  state.caught[fish.name] = (state.caught[fish.name] || 0) + 1;
+  log(`${source} ${fish.emoji} ${fish.name} sold for ${coins} coins.`);
+  save(); render();
+  return { fish, coins };
+}
+function log(msg) {
+  const el = document.getElementById('log');
+  const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  el.innerHTML = `<div>[${time}] ${msg}</div>` + el.innerHTML;
+}
+function setStatus(t) { document.getElementById('status').textContent = t; }
+
+document.getElementById('castBtn').onclick = () => {
+  if (phase !== 'idle') return;
+  phase = 'waiting';
+  document.getElementById('castBtn').disabled = true;
+  document.getElementById('reelBtn').disabled = false;
+  const bobber = document.getElementById('bobber');
+  bobber.hidden = false; bobber.classList.remove('dip');
+  setStatus('Line cast… wait for the bobber to dip…');
+  const wait = Math.max(600, (1800 + Math.random() * 3200) / (1 + state.levels.bait * 0.3));
+  biteTimer = setTimeout(() => {
+    phase = 'bite'; biteAt = Date.now();
+    bobber.classList.add('dip');
+    setStatus('🐟 BITE! REEL NOW!');
+    biteTimer = setTimeout(() => {
+      if (phase !== 'bite') return;
+      phase = 'idle'; bobber.hidden = true;
+      document.getElementById('castBtn').disabled = false;
+      document.getElementById('reelBtn').disabled = true;
+      setStatus('It got away… cast again.');
+      log('A fish got away.');
+    }, 1400);
+  }, wait);
+};
+document.getElementById('reelBtn').onclick = () => {
+  if (phase === 'waiting') {
+    clearTimeout(biteTimer); phase = 'idle';
+    document.getElementById('bobber').hidden = true;
+    document.getElementById('castBtn').disabled = false;
+    document.getElementById('reelBtn').disabled = true;
+    setStatus('Too soon — you scared them off. Cast again.');
+    return;
+  }
+  if (phase !== 'bite') return;
+  clearTimeout(biteTimer); phase = 'idle';
+  const reaction = Date.now() - biteAt;
+  const mult = reaction < 350 ? 2 : reaction < 700 ? 1.5 : 1;
+  const label = mult === 2 ? 'PERFECT!' : mult === 1.5 ? 'Great catch!' : 'Caught!';
+  const { fish, coins } = landFish(mult, label);
+  document.getElementById('bobber').hidden = true;
+  document.getElementById('castBtn').disabled = false;
+  document.getElementById('reelBtn').disabled = true;
+  setStatus(`${label} ${fish.emoji} ${fish.name} — ${coins} coins (${reaction}ms reaction).`);
+};
+document.getElementById('resetBtn').onclick = () => {
+  if (!confirm('Reset Fishing 95? All progress will be lost.')) return;
+  state = fresh(); save(); document.getElementById('log').innerHTML = ''; render();
+  setStatus('Fresh start. Cast your line!');
+};
+
+function render() {
+  document.getElementById('coins').textContent = `🪙 ${state.coins} coins`;
+  document.getElementById('stats').textContent =
+    `Fish caught: ${state.totalCaught} · Species found: ${Object.keys(state.caught).length}/${SPECIES.length} · Auto fishers: ${state.levels.auto}`;
+  document.getElementById('shop').innerHTML = UPGRADES.map(u => {
+    const c = cost(u);
+    return `<div class="card"><div class="name">${u.name} <span class="muted">Lv ${state.levels[u.id]}</span></div>
+      <div class="muted">${u.desc}</div>
+      <div class="row"><button data-buy="${u.id}" ${state.coins < c ? 'disabled' : ''}>Buy — ${c} coins</button></div></div>`;
+  }).join('');
+  document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
+    const u = UPGRADES.find(x => x.id === b.dataset.buy);
+    const c = cost(u);
+    if (state.coins < c) return;
+    state.coins -= c; state.levels[u.id]++;
+    log(`Bought ${u.name} Lv ${state.levels[u.id]} for ${c} coins.`);
+    save(); render();
+  });
+  document.getElementById('collection').innerHTML = SPECIES.map(s => {
+    const n = state.caught[s.name] || 0;
+    return `<div class="card"><div class="name">${n ? s.emoji + ' ' + s.name : '❓ ???'}</div>
+      <div class="muted">${n ? `Caught × ${n} · base ${s.value} coins` : 'Not caught yet'}</div></div>`;
+  }).join('');
+}
+
+// Idle + offline earnings from auto fishers
+function autoTick(seconds) {
+  if (!state.levels.auto) return 0;
+  const catches = Math.floor(seconds / 20) * state.levels.auto;
+  let earned = 0;
+  for (let i = 0; i < catches; i++) {
+    const fish = pickFish();
+    earned += Math.max(1, Math.round(fish.value * (1 + state.levels.rod * 0.25)));
+    state.caught[fish.name] = (state.caught[fish.name] || 0) + 1;
+    state.totalCaught++;
+  }
+  state.coins += earned;
+  return earned;
+}
+const offlineSecs = Math.min(8 * 3600, Math.floor((Date.now() - (state.lastSeen || Date.now())) / 1000));
+if (offlineSecs > 60) {
+  const earned = autoTick(offlineSecs);
+  if (earned > 0) setTimeout(() => log(`While you were away, auto fishers earned ${earned} coins.`), 0);
+}
+setInterval(() => { if (autoTick(20) > 0) { save(); render(); } }, 20000);
+setInterval(() => { document.getElementById('clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }, 1000);
+save(); render();
+</script>
+</body>
+</html>
