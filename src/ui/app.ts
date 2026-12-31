@@ -1,13 +1,11 @@
 /** The Windows 95 shell around the game, plus input. Holds no game state of its own. */
-import Phaser from 'phaser';
-import { Game, allSpecies } from '../sim/game';
+import { Game } from '../sim/game';
 import { HOOKS, LEADERS, LINES, REELS, RODS, SIZES, TECH, type Rig } from '../data/tackle';
 import { freshSave } from '../persist/schema';
 import { writeSave } from '../persist/store';
 import { Sound } from '../audio/sound';
-import { WaterScene } from '../render/WaterScene';
+import { PondScene } from '../render/PondScene';
 import { APPS, RESET_CONFIRM, renderWindow, type AppId } from './windows';
-import { fishSvg } from './art';
 import type { RodPos } from '../sim/fight';
 import type { Vessel } from '../data/locations';
 import { moonName } from '../sim/environment';
@@ -43,9 +41,8 @@ export function startApp(root: HTMLElement, game: Game): void {
 <footer class="taskbar"><button id="start"><b>🪟 Start</b></button><button id="task" class="pressed">🎣 Fishing</button><span class="tray"><span id="coins"></span> · <span id="clock"></span></span></footer>`;
 
   const reducedQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const scene = new WaterScene(() => game, () => !game.save.settings.motion || !!reducedQuery?.matches);
-  const stage = $('stage');
-  new Phaser.Game({ type: Phaser.AUTO, parent: stage, width: stage.clientWidth || 360, height: stage.clientHeight || 280, scene, banner: false, audio: { noAudio: true }, scale: { mode: Phaser.Scale.RESIZE }, input: { keyboard: false, mouse: false, touch: false } });
+  const still = () => !game.save.settings.motion || !!reducedQuery?.matches;
+  const scene = new PondScene($('stage'), () => game, still);
 
   const fillRigs = () => RIGS.forEach(([key, , table]) => {
     const el = root.querySelector<HTMLSelectElement>(`[data-rig="${key}"]`)!;
@@ -120,9 +117,10 @@ export function startApp(root: HTMLElement, game: Game): void {
   const card = () => {
     const c = game.lastCatch!;
     const metre = c.fish.name === 'Barramundi' && c.fish.cm >= 100;
-    $('card').innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? '🏆 METRE BARRA' : c.firstEver ? '✨ New species' : '🎉 Landed'}</span></div><div class="body">${fishSvg(allSpecies.find((s) => s.name === c.fish.name)!)}
+    $('card').innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? '🏆 METRE BARRA' : c.firstEver ? '✨ New species' : '🎉 Landed'}</span></div><div class="body"><canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
 <b>${c.fish.name}</b><div>${c.fish.cm} cm · ${c.fish.kg.toFixed(1)} kg · ${c.fish.label}</div><div class="muted">${c.secs}s · ${c.jumps} jumps · ${c.runs} runs · peak ${c.peak.toFixed(1)} kg${c.record ? ' · ⭐ personal best' : ''}</div>
 <p>${c.tank ? 'Test tank: not recorded.' : c.verdict.why}</p>${c.tank ? '<button data-act="release">OK</button>' : `<div class="row">${c.verdict.keep ? `<button data-act="keep">Keep · ${c.value}</button>` : ''}<button data-act="release">Release · ${Math.round(c.value * .8)} + XP</button></div>`}</div></div>`;
+    scene.showCard($<HTMLCanvasElement>('catchFish'), c.fish.name);
   };
 
   const hud = () => {
@@ -155,23 +153,26 @@ export function startApp(root: HTMLElement, game: Game): void {
       if (ev.type === 'hooked' && game.fight) { const d = $<HTMLInputElement>('drag'); d.max = String(Math.round(game.fight.limit * 12) / 10); d.value = String(game.controls.drag); }
     }
     if (game.phase !== lastPhase) {
-      if (game.phase === 'landed') card(); else if (lastPhase === 'landed') $('card').innerHTML = '';
+      if (game.phase === 'landed') { const wait = scene.startLeap(), shown = game.lastCatch; setTimeout(() => { if (game.phase === 'landed' && game.lastCatch === shown) card(); }, wait * 1000); } else if (lastPhase === 'landed') $('card').innerHTML = '';
       if (game.phase === 'ready') { fillRigs(); save(); }
       lastPhase = game.phase;
     }
   };
 
-  let last = performance.now();
+  let last = performance.now(), raf = 0;
   const loop = (now: number) => {
     const dt = Math.min(.25, (now - last) / 1000); last = now;
     sound.enabled = game.save.settings.sound; sound.voice = game.save.settings.voice;
     /* the world pauses while another window is on top */
-    if (open === 'fish' && !document.hidden) game.update(dt);
+    if (open === 'fish') game.update(dt);
     handle(); sound.frame(game, dt);
+    if (open === 'fish') scene.frame(dt);
     if (knotStart) $('knotMark').style.left = 50 + 48 * Math.sin((now - knotStart) / 250) + '%';
     if (now - lastHud > 90) { lastHud = now; hud(); }
     if (now - lastSave > 15000) { lastSave = now; save(); }
-    requestAnimationFrame(loop);
+    if (!document.hidden) raf = requestAnimationFrame(loop);
   };
-  fillRigs(); requestAnimationFrame(loop);
+  /* nothing runs while the tab is hidden */
+  document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (!document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } });
+  fillRigs(); raf = requestAnimationFrame(loop);
 }

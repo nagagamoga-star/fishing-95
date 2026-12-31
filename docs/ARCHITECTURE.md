@@ -2,9 +2,9 @@
 
     data/     species, tackle, locations, rules, progression (plain typed tables)
     core/     seeded random numbers, finite state machine
-    sim/      environment, ecosystem, casting, lure, fight, game (no DOM, no Phaser)
+    sim/      environment, ecosystem, casting, lure, fight, game (no DOM)
     persist/  save schema, migration, IndexedDB + localStorage
-    render/   Phaser scene: reads the game, never changes it
+    render/   Canvas 2D scene: reads the game, never changes it
     audio/    synthesised sound and voice
     ui/       Windows 95 shell and input
 
