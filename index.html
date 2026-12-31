@@ -3,14 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fishing 95 V3.0</title>
+<title>Fishing 95 V3.0.1</title>
 <link rel="icon" href="data:,">
   <style>
 /* Design tokens: see docs/DESIGN.md */
 :root { --desk:#0b6e72; --face:#c0c0c0; --light:#dfdfdf; --shadow:#404040; --title:#000080; --title2:#1084d0; --ink:#000; --muted:#383838; --water:#1fb6c9; --gold:#d9a03a; }
 * { box-sizing:border-box; margin:0; padding:0; }
+html { scroll-padding-bottom:64px; }
 html,body { overflow-x:hidden; }
-body { background:var(--desk) radial-gradient(circle at 80% 10%, #1a9a94 0, transparent 55%); min-height:100vh; font:13px Tahoma,"MS Sans Serif",Verdana,sans-serif; color:var(--ink); padding:8px 8px 56px; }
+body { background:var(--desk) radial-gradient(circle at 80% 10%, #1a9a94 0, transparent 55%); min-height:100vh; font:13px Tahoma,"MS Sans Serif",Verdana,sans-serif; color:var(--ink); padding:8px 8px calc(64px + env(safe-area-inset-bottom)); }
 [hidden] { display:none !important; }
 .window { background:var(--face); border:2px solid; border-color:var(--light) var(--shadow) var(--shadow) var(--light); outline:1px solid #000; box-shadow:3px 3px 0 #0006; }
 .titlebar { background:linear-gradient(90deg,var(--title),var(--title2)); color:#fff; font-weight:bold; padding:4px 6px 4px 8px; display:flex; justify-content:space-between; align-items:center; min-height:28px; }
@@ -22,6 +23,11 @@ button.pressed { background:var(--title); color:#fff; }
 button:disabled { color:#666; cursor:default; }
 button.primary { font-weight:bold; font-size:15px; min-height:52px; }
 button.wide { width:100%; }
+/* time left to strike: a ring that drains around the button */
+#strike { position:relative; }
+#strike.live { background:#ffe04a; animation:hit .7s steps(2,jump-none) infinite; }
+#strike.live::after { content:""; position:absolute; inset:-8px; padding:5px; pointer-events:none; background:conic-gradient(var(--ring) calc(var(--left)*1turn),#0003 0); -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); }
+@keyframes hit { from { background:#ffe04a; } to { background:var(--face); } }
 .hold { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
 .icons { display:flex; gap:2px; justify-content:space-between; max-width:760px; margin:0 auto 6px; }
 .icon { background:none; border:0; outline:0; color:#fff; text-shadow:1px 1px 1px #000; font-size:11px; padding:2px; flex:1; min-width:0; }
@@ -2119,6 +2125,12 @@ var UPGRADES = {
 	}
 };
 var STEP = 1 / 30;
+/** Seconds. The window opens when the fish has the lure; a strike up to EARLY before that still hooks. */
+var STRIKE = {
+	window: 2.8,
+	assistWindow: 4.2,
+	early: .3
+};
 var Game = class {
 	save;
 	fsm = new Fsm("ready", TABLE);
@@ -2145,6 +2157,7 @@ var Game = class {
 	tank = false;
 	twitched = false;
 	netted = false;
+	sinceStrike = 9;
 	t = 0;
 	acc = 0;
 	eventIn = 70;
@@ -2256,6 +2269,7 @@ var Game = class {
 		this.landing = null;
 		this.tank = false;
 		this.controls.wind = false;
+		this.sinceStrike = 9;
 		if (msg) this.say("status", msg);
 	}
 	castStart() {
@@ -2289,16 +2303,24 @@ var Game = class {
 		this.netted = true;
 	}
 	strike() {
-		if (this.phase === "present") return this.say("status", "Nothing there.");
+		if (this.phase === "present") {
+			this.sinceStrike = 0;
+			return this.say("status", "Nothing there.");
+		}
 		const b = this.bite;
 		if (this.phase !== "bite" || !b || !this.lure) return;
-		if (b.nib && b.t < b.nib) return this.reset("Struck on the nibble and pulled it away. Wait for the run.");
-		if (b.delay && b.t < b.delay) return this.reset("Too quick. You pulled the lure out of its mouth.");
-		const late = (b.t - b.nib - b.delay) / b.window;
+		if (b.nib && b.t < b.nib - STRIKE.early) return this.reset("Struck on the nibble and pulled it away. Wait for the run.");
+		if (b.delay && b.t < b.delay - STRIKE.early) return this.reset("Too quick. You pulled the lure out of its mouth.");
 		const fish = hooked(b.agent.sp.name, b.agent.kg, b.agent.p);
 		b.agent.alive = false;
 		b.agent.mindT = 60;
-		this.startFight(fish, this.lure.dist, late < .6 ? .95 : .7);
+		this.startFight(fish, this.lure.dist, b.t - b.nib - b.delay < b.quick ? .95 : .7);
+	}
+	/** Share of the strike window left, 1 to 0, or null when a strike would not hook. */
+	strikeLeft() {
+		const b = this.bite;
+		if (this.phase !== "bite" || !b || b.t < b.nib + b.delay) return null;
+		return clamp(1 - (b.t - b.nib - b.delay) / b.window, 0, 1);
 	}
 	/** Practice fight: any species, nothing recorded. */
 	hookTank(name, cls) {
@@ -2459,6 +2481,7 @@ var Game = class {
 		this.tickEvents(dt);
 		const rig = s.rig;
 		let lure = null;
+		this.sinceStrike += dt;
 		if (this.phase === "charging") {
 			this.t += dt;
 			this.power = (1 - Math.cos(this.t * (s.settings.assist ? 2 : 3))) / 2;
@@ -2562,13 +2585,18 @@ var Game = class {
 			t: 0,
 			nib,
 			delay,
-			window: (tech === "live" ? 1.6 : 1.2) * (assist ? 2 : 1),
+			window: assist ? STRIKE.assistWindow : STRIKE.window,
+			quick: (tech === "live" ? .96 : .72) * (assist ? 2 : 1),
 			announced: !nib
 		};
 		this.fsm.go("bite");
 		if (nib) this.say("nibble", "Nibble. Wait for it.");
 		else if (delay) this.say("boof", "BOOF!");
 		else this.say("strike", "HIT! STRIKE!");
+		if (this.sinceStrike + nib + delay <= STRIKE.early) {
+			this.bite.t = nib + delay;
+			this.strike();
+		}
 	}
 	stepBite(dt) {
 		const b = this.bite;
@@ -2763,6 +2791,16 @@ function soft(g, x, y, r, colour, a, core = 0) {
 	const q = g.createRadialGradient(x, y, r * core, x, y, r);
 	q.addColorStop(0, css(colour, a));
 	q.addColorStop(1, css(colour, 0));
+	g.fillStyle = q;
+	g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+/** A glow with an eased falloff, so it melts into the sky with no visible edge. */
+function glow(g, x, y, r, colour, a) {
+	const q = g.createRadialGradient(x, y, 0, x, y, r);
+	for (let i = 0; i <= 12; i++) {
+		const t = i / 12;
+		q.addColorStop(t, css(colour, a * (1 - t) ** 2.6 * (1 - t * t)));
+	}
 	g.fillStyle = q;
 	g.fillRect(x - r, y - r, r * 2, r * 2);
 }
@@ -2994,7 +3032,7 @@ function shore(loc, w, h, scale) {
 }
 /** Origin: x 0 at the left edge, y `deck` is the walking surface; posts run to the bed. */
 function dock(w, deck, water, bed, scale) {
-	const L = layer(w + 8, bed, scale), g = L.g, r = seeded(41);
+	const L = layer(w + 34, bed + 8, scale), g = L.g, r = seeded(41), span = bed - water;
 	const post = (x, pw, dark) => {
 		g.fillStyle = hgrad(g, x, x + pw, [
 			[0, css(mix(6113848, 0, dark))],
@@ -3017,7 +3055,11 @@ function dock(w, deck, water, bed, scale) {
 			[1, css(856592, .7)]
 		]);
 		g.fillRect(x, water - 9, pw, 14);
-		g.fillStyle = vgrad(g, water + 4, bed, [[0, css(2046508, .72)], [1, css(861730, .85)]]);
+		g.fillStyle = css(0xd8d2b8, .4);
+		g.fillRect(x, water - 5.5, pw, 1);
+		g.fillStyle = css(6257210, .55);
+		g.fillRect(x, water + 1, pw, 4.5);
+		g.fillStyle = vgrad(g, water + 4, bed, [[0, css(3358764, .5)], [1, css(1716010, .55)]]);
 		g.fillRect(x, water + 4, pw, bed - water);
 		for (let i = 0; i < 12; i++) {
 			g.fillStyle = css(r() < .5 ? 7309898 : 0xbfb9a2, .5);
@@ -3028,6 +3070,35 @@ function dock(w, deck, water, bed, scale) {
 	};
 	post(w * .24, 5, .42);
 	post(w * .74, 5, .42);
+	const brace = (x0, y0, x1, y1, dark) => {
+		for (const [lw, c, o] of [
+			[
+				4.4,
+				2760728,
+				0
+			],
+			[
+				3,
+				8218704,
+				-.4
+			],
+			[
+				1,
+				0xa8927a,
+				-1
+			]
+		]) {
+			g.strokeStyle = css(mix(c, 0, dark));
+			g.lineWidth = lw;
+			g.beginPath();
+			g.moveTo(x0, y0 + o);
+			g.lineTo(x1, y1 + o);
+			g.stroke();
+		}
+	};
+	brace(w * .13, water + span * .1, w * .87, water + span * .46, .3);
+	brace(w * .87, water + span * .1, w * .13, water + span * .46, .12);
+	brace(w * .1, water + span * .5, w * .9, water + span * .5, .2);
 	const d = 8;
 	poly(g, [
 		[0, deck - d * .45],
@@ -3087,6 +3158,14 @@ function dock(w, deck, water, bed, scale) {
 	post(w - 13, 7.5, 0);
 	g.fillStyle = css(3812383, .55);
 	g.fillRect(0, deck + 11, w, 1.6);
+	for (let row = 3; row >= 0; row--) for (let i = 0; i < 7 - row * 1.5; i++) {
+		const q = 5 + r() * 5;
+		boulder(g, i * 12.5 + r() * 7 - 2, bed + 7 - row * 7.5, q * 1.25, q, [
+			5066824,
+			4145982,
+			5920844
+		][Math.floor(r() * 3)], r);
+	}
 	return L;
 }
 /** Hull with the waterline at y = `wl`. */
@@ -4357,7 +4436,7 @@ function fishSprite(sp, water) {
 		l.g.fillStyle = css(water.colour, water.amount);
 		l.g.fillRect(0, 0, 400, 240);
 		full = l.c;
-		for (const k of cache.keys()) if (k.startsWith(sp.name + "|")) cache.delete(k);
+		for (const k of cache.keys()) if (k.startsWith(`${sp.name}|${water.key.split("|")[0]}|`)) cache.delete(k);
 	} else full = paint(sp).c;
 	const mid = shrink(full, 170), s = {
 		full,
@@ -4375,7 +4454,7 @@ function drawFish(g, s, o, px = 2) {
 	g.globalAlpha *= o.alpha;
 	g.translate(o.x, o.y);
 	g.rotate(o.rot);
-	g.scale(k * o.dir, k);
+	g.scale(k * o.dir, k * (o.deep ?? 1));
 	for (let i = 0; i < n; i++) {
 		const x = i * step, t = 1 - (x + step / 2) / 400;
 		const amp = o.wag * (2 + 17 * t * t), dy = Math.sin(o.phase - t * 4.2) * amp;
@@ -4707,14 +4786,9 @@ var PondScene = class {
 		if (isDay) {
 			const c = mix(0xfff6dc, 0xffa54a, t.warm);
 			g.globalCompositeOperation = "lighter";
-			soft(g, sx, sy, hy * 1.1, mix(0xffd68a, 0xff7a30, t.warm), .2 * clear);
+			glow(g, sx, sy, hy * 1.7, mix(0xffd68a, 0xff7a30, t.warm), .3 * clear);
 			g.globalCompositeOperation = "source-over";
-			soft(g, sx, sy, rad * 4.4, c, .5 * clear);
-			g.strokeStyle = css(0xfff2d0, .12 * clear);
-			g.lineWidth = 2.4;
-			g.beginPath();
-			g.arc(sx, sy, rad * 3.5, 0, 7);
-			g.stroke();
+			glow(g, sx, sy, rad * 7.5, c, .85 * clear);
 			const cx = W * .5, cy = hy * .8;
 			g.globalCompositeOperation = "lighter";
 			for (const [m, r, col] of [
@@ -4733,7 +4807,7 @@ var PondScene = class {
 					4,
 					0xe0a078
 				]
-			]) soft(g, lerp(sx, cx, m), lerp(sy, cy, m), r * this.u, col, .16 * clear, .5);
+			]) glow(g, lerp(sx, cx, m), lerp(sy, cy, m), r * 1.6 * this.u, col, .16 * clear);
 			g.globalCompositeOperation = "source-over";
 		} else {
 			soft(g, sx, sy, rad * 5, 0xb8ccf0, .3 * clear * t.night);
@@ -4816,13 +4890,24 @@ var PondScene = class {
 			hull.g.fillRect(0, w, hull.w, hull.h - w);
 			hull.g.globalCompositeOperation = "source-over";
 		}
+		const jetty = relit(this.art.dock, dry, old?.dock);
+		if (jetty) {
+			jetty.g.globalCompositeOperation = "source-atop";
+			jetty.g.fillStyle = vgrad(jetty.g, S, this.bedY, [
+				[0, css(t.waterTop, .12)],
+				[.25, css(t.haze, .3)],
+				[1, css(t.haze, clamp(.42 + t.murk * .25, 0, .75))]
+			]);
+			jetty.g.fillRect(0, S + 2, jetty.w, jetty.h - S);
+			jetty.g.globalCompositeOperation = "source-over";
+		}
 		this.lit = {
 			sky,
 			mirror: mir,
 			shore: sh,
 			vignette: vg,
 			clouds: this.art.clouds.map((c, n) => relight(c, mix(mix(5858159, 0xff9458, t.warm), 660008, t.night), Math.max(t.night * .84, t.warm * .4, grey * .5), old?.clouds[n])),
-			dock: relit(this.art.dock, dry, old?.dock),
+			dock: jetty,
 			boat: hull,
 			man: relit(this.art.man, dry * .85, old?.man),
 			bed: under(this.art.bed, old?.bed),
@@ -4971,8 +5056,8 @@ var PondScene = class {
 		if (this.sunAt.day) {
 			const s = this.sunAt, r = 12 * this.u, a = clamp(1.05 - t.cloudy * .95, .08, 1);
 			g.globalAlpha = 1;
-			soft(g, s.x, s.y, r * 2.5, mix(0xfff3cf, 0xffa95a, t.warm), .6 * a, .3);
-			soft(g, s.x, s.y, r * 1.12, mix(0xfffdf2, 0xffdc9a, t.warm), a, .84);
+			glow(g, s.x, s.y, r * 4.2, mix(0xfff3cf, 0xffa95a, t.warm), .85 * a);
+			soft(g, s.x, s.y, r * 1.3, mix(0xfffdf2, 0xffdc9a, t.warm), a, .6);
 		}
 		g.globalAlpha = 1;
 		g.fillStyle = vgrad(g, hy * .62, hy, [[0, css(t.skyLow, 0)], [1, css(t.skyLow, .5)]]);
@@ -5139,21 +5224,25 @@ var PondScene = class {
 		}
 		g.drawImage(lit.vignette.c, 0, S + 3, W, H - S - 3);
 	}
-	waterTint() {
+	waterTint(v = 0) {
 		const t = this.tone, amount = Math.round(clamp(.2 + t.murk * .32 + t.night * .24, 0, .7) * 10) / 10;
 		return {
-			key: `${this.game().loc.id}${amount}${Math.round(t.night * 4)}`,
-			colour: t.haze,
-			amount
+			key: `${v}|${`${this.game().loc.id}${amount}${Math.round(t.night * 4)}`}`,
+			colour: v === 1 ? mix(t.haze, 133132, .5) : v === 2 ? mix(t.haze, 0xe8dcae, .34) : t.haze,
+			amount: clamp(amount + (v === 1 ? .1 : v === 2 ? .02 : 0), 0, .8)
 		};
 	}
 	/** Smooths simulation positions into swimming, spreads schools, and keeps wary fish off the lure. */
 	drawSchool(g, game, dt, still) {
-		const tint = this.waterTint(), t = this.tone, L = game.lure, bite = game.bite?.agent, ease = 1 - Math.exp(-dt * 5), right = this.W - 3;
+		const tints = [
+			0,
+			1,
+			2
+		].map((v) => this.waterTint(v)), t = this.tone, L = game.lure, bite = game.bite?.agent, ease = 1 - Math.exp(-dt * 5), right = this.W - 3;
 		const lx = L ? this.X(L.dist) : 0, ly = L ? this.lureY(L.depth) : 0;
 		const list = game.eco.agents.filter((a) => a.alive).sort((a, b) => a.kg - b.kg);
 		for (const a of list) {
-			const len = clamp(Math.cbrt(a.kg) * 26, 13, 104) * this.u ** .6;
+			const v1 = a.id * .6180339 % 1, v2 = a.id * .7548776 % 1, len = clamp(Math.cbrt(a.kg) * 26, 13, 104) * this.u ** .6 * (.8 + v1 * .4);
 			let s = this.seen.get(a.id);
 			let tx = this.X(a.x) + Math.sin(a.id * 12.9) * (15 + len * .55), ty = this.Y(a.d) + Math.sin(a.id * 78.2) * ((a.sp.school ? 17 : 11) + len * .3);
 			let ox = 0, oy = 0;
@@ -5180,7 +5269,7 @@ var PondScene = class {
 					y: ty,
 					face: a.vx >= 0 ? 1 : -1,
 					rot: 0,
-					phase: a.id,
+					phase: a.id * 2.399,
 					ox: 0,
 					oy: 0,
 					id: a.id,
@@ -5195,13 +5284,14 @@ var PondScene = class {
 			s.face += clamp(want - s.face, -dt * 5, dt * 5);
 			s.rot += (clamp(vy / (Math.abs(vx) + 16), -.5, .5) - s.rot) * ease;
 			const pace = Math.min(1, Math.hypot(vx, vy) / 46), quick = a.mind === "flee" || a.mind === "hunt" || a === bite;
-			if (!still) s.phase += dt * (3.2 + pace * 9 + (quick ? 8 : 0)) * (len < 18 ? 1.8 : 1);
+			if (!still) s.phase += dt * (3.2 + pace * 9 + (quick ? 8 : 0)) * (len < 18 ? 1.8 : 1) * (.72 + v2 * .56);
 			const half = len * .56, edge = clamp((right - s.x - half) / 12, 0, 1) * clamp((s.x - half - 2) / 12, 0, 1), deep = (s.y - this.S) / (this.bedY - this.S);
 			s.alpha += ((a === bite ? 1 : clamp(1 - deep * t.murk * .16 - t.murk * .14, .72, 1)) - s.alpha) * ease;
 			const alpha = s.alpha * edge;
 			if (alpha > .03) {
 				const f = Math.abs(s.face) < .2 ? s.face < 0 ? -.2 : .2 : s.face;
-				drawFish(g, fishSprite(a.sp, tint), {
+				drawFish(g, fishSprite(a.sp, tints[a.id % 3]), {
+					deep: .9 + v2 * .22,
 					x: s.x,
 					y: s.y,
 					len,
@@ -5534,7 +5624,7 @@ var PondScene = class {
 			g.moveTo(tip.x, tip.y);
 			g.quadraticCurveTo(tip.x + s * .4, (tip.y + y) / 2, tip.x + s, y);
 			g.stroke();
-			this.drawLure(g, game, tip.x + s, y, 1.2);
+			this.drawLure(g, game, tip.x + s, y, .4);
 			return;
 		}
 		if (this.leap) return;
@@ -5614,7 +5704,25 @@ var PondScene = class {
 			return;
 		}
 		if (p !== "flying" && TECH[game.save.rig.tech].mode === "wait" && game.save.rig.tech !== "bottom") this.drawFloat(g, ex, ey + (p === "bite" ? game.bite && game.bite.t < game.bite.nib ? 2 + Math.sin(this.ph * 26) * 2 : 9 : 0), still);
-		this.drawLure(g, game, mx, my, 1);
+		this.drawLure(g, game, mx, my, p === "flying" ? .42 : .52);
+		if (p !== "flying") this.glint(g, mx + 2.5 * this.u, my, still);
+	}
+	/** Light catching the lure: small, but the eye finds it. */
+	glint(g, x, y, still) {
+		const k = still ? .5 : Math.max(0, Math.sin(this.ph * 2.6)) ** 6, a = 1 - this.tone.night * .35, r = (2 + k * 3.6) * this.u;
+		g.globalCompositeOperation = "lighter";
+		glow(g, x, y, 9 * this.u, 0xeafcff, (.16 + k * .34) * a);
+		if (k > .05) {
+			g.strokeStyle = css(0xffffff, k * .95 * a);
+			g.lineWidth = .9;
+			g.beginPath();
+			g.moveTo(x - r, y);
+			g.lineTo(x + r, y);
+			g.moveTo(x, y - r);
+			g.lineTo(x, y + r);
+			g.stroke();
+		}
+		g.globalCompositeOperation = "source-over";
 	}
 	drawFloat(g, x, y, still) {
 		const a = still ? 0 : Math.sin(this.ph * 2.2) * .1;
@@ -5689,8 +5797,8 @@ var PondScene = class {
 		};
 		if (tech === "soft") {
 			hookAt(6, 1);
-			body(6.5, 2.3, "#7fae4a", "#dfe8b8", "#f2f0dc");
-			g.fillStyle = "#c8d694";
+			body(6.5, 2.3, "#4c4a2c", "#8d8356", "#d9d0b0");
+			g.fillStyle = "#8d8356";
 			g.beginPath();
 			g.moveTo(11, -1);
 			g.quadraticCurveTo(15, wob * 12, 17, -3 + wob * 14);
@@ -5699,7 +5807,7 @@ var PondScene = class {
 			g.fill();
 		} else if (tech === "jig" || tech === "bottom") {
 			hookAt(tech === "jig" ? 13 : 4, 0);
-			if (tech === "jig") body(7.5, 1.9, "#4a7fb8", "#e6eef4", "#c34a6a");
+			if (tech === "jig") body(7.5, 1.9, "#3d5f7c", "#c9d3d9", "#8b979e");
 			else {
 				body(3.6, 2.4, "#c98a6a", "#e8b89a", "#a8644a");
 				g.fillStyle = "#6d7276";
@@ -5720,7 +5828,29 @@ var PondScene = class {
 		} else {
 			hookAt(4, 1.6);
 			hookAt(10, 1.4);
-			body(tech === "vib" ? 5.4 : 7, tech === "vib" ? 3 : 2.3, "#c23b2e", "#f0c05a", "#f6f2e2");
+			const hue = {
+				hard: [
+					"#3f5245",
+					"#aab5a8",
+					"#e9e6d6"
+				],
+				surface: [
+					"#5b4a34",
+					"#c9b88e",
+					"#efe6cd"
+				],
+				vib: [
+					"#4a4030",
+					"#a8925a",
+					"#d8c79a"
+				],
+				troll: [
+					"#23405f",
+					"#9db4c4",
+					"#eef1ef"
+				]
+			}[tech];
+			body(tech === "vib" ? 5.4 : 7, tech === "vib" ? 3 : 2.3, ...hue);
 			if (tech === "hard" || tech === "troll") {
 				g.fillStyle = "rgba(230,240,245,.75)";
 				g.beginPath();
@@ -6053,7 +6183,10 @@ function startApp(root, game) {
 	hold("cast", () => game.castStart(), () => game.castRelease());
 	for (const id of ["wind", "reel"]) hold(id, () => game.controls.wind = true, () => game.controls.wind = false);
 	$("twitch").onclick = () => game.twitch();
-	$("strike").onclick = () => game.strike();
+	$("strike").addEventListener("pointerdown", () => game.strike());
+	$("strike").addEventListener("click", (e) => {
+		if (e.detail === 0) game.strike();
+	});
 	$("cancel").onclick = () => game.reset("Wound in. Cast again.");
 	$("net").onclick = () => game.net();
 	$("close").onclick = () => showApp("fish");
@@ -6256,6 +6389,12 @@ function startApp(root, game) {
 		sound.frame(game, dt);
 		if (open === "fish") scene.frame(dt);
 		if (knotStart) $("knotMark").style.left = 50 + 48 * Math.sin((now - knotStart) / 250) + "%";
+		const left = game.strikeLeft(), hit = $("strike");
+		hit.classList.toggle("live", left !== null);
+		if (left !== null) {
+			hit.style.setProperty("--left", left.toFixed(3));
+			hit.style.setProperty("--ring", left > .5 ? "#1fae3a" : left > .22 ? "#ff9a00" : "#e00000");
+		}
 		if (now - lastHud > 90) {
 			lastHud = now;
 			hud();

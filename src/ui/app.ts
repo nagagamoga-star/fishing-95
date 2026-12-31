@@ -64,7 +64,9 @@ export function startApp(root: HTMLElement, game: Game): void {
   hold('cast', () => game.castStart(), () => game.castRelease());
   for (const id of ['wind', 'reel']) hold(id, () => (game.controls.wind = true), () => (game.controls.wind = false));
   $('twitch').onclick = () => game.twitch();
-  $('strike').onclick = () => game.strike();
+  /* on touch, not on release, so the reaction counts from the tap */
+  $('strike').addEventListener('pointerdown', () => game.strike());
+  $('strike').addEventListener('click', (e) => { if (e.detail === 0) game.strike(); });
   $('cancel').onclick = () => game.reset('Wound in. Cast again.');
   $('net').onclick = () => game.net();
   $('close').onclick = () => showApp('fish');
@@ -168,6 +170,9 @@ export function startApp(root: HTMLElement, game: Game): void {
     handle(); sound.frame(game, dt);
     if (open === 'fish') scene.frame(dt);
     if (knotStart) $('knotMark').style.left = 50 + 48 * Math.sin((now - knotStart) / 250) + '%';
+    const left = game.strikeLeft(), hit = $('strike');
+    hit.classList.toggle('live', left !== null);
+    if (left !== null) { hit.style.setProperty('--left', left.toFixed(3)); hit.style.setProperty('--ring', left > .5 ? '#1fae3a' : left > .22 ? '#ff9a00' : '#e00000'); }
     if (now - lastHud > 90) { lastHud = now; hud(); }
     if (now - lastSave > 15000) { lastSave = now; save(); }
     if (!document.hidden) raf = requestAnimationFrame(loop);

@@ -25,6 +25,12 @@ export function soft(g: G, x: number, y: number, r: number, colour: number, a: n
   q.addColorStop(0, css(colour, a)); q.addColorStop(1, css(colour, 0));
   g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2);
 }
+/** A glow with an eased falloff, so it melts into the sky with no visible edge. */
+export function glow(g: G, x: number, y: number, r: number, colour: number, a: number): void {
+  const q = g.createRadialGradient(x, y, 0, x, y, r);
+  for (let i = 0; i <= 12; i++) { const t = i / 12; q.addColorStop(t, css(colour, a * (1 - t) ** 2.6 * (1 - t * t))); }
+  g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2);
+}
 export function vgrad(g: G, y0: number, y1: number, stops: [number, string][]): CanvasGradient {
   const q = g.createLinearGradient(0, y0, 0, y1); for (const [t, c] of stops) q.addColorStop(t, c); return q;
 }

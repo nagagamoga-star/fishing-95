@@ -5,7 +5,7 @@ import { RODS, TECH } from '../data/tackle';
 import { clamp } from '../core/rng';
 import { bed, boat, BODY_H, BODY_W, causticTile, cloud, dock, FEET_X, FEET_Y, fisher, ARM, rayTile, shore, SHOULDER, structure } from './props';
 import { drawFish, fishSprite, type FishSprite } from './fishArt';
-import { css, layer, lerp, mix, relight, seeded, smooth, soft, vgrad, type G, type Layer } from './paint';
+import { css, glow, layer, lerp, mix, relight, seeded, smooth, soft, vgrad, type G, type Layer } from './paint';
 
 /* sky colour by hour: zenith, middle, horizon */
 const SKY: [number, number, number, number][] = [
@@ -136,11 +136,10 @@ export class PondScene {
     if (t.night > .4) { const r = seeded(77); for (let n = 0; n < 90; n++) { const x = r() * W, y = r() * hy * .9, s = r(); g.fillStyle = css(mix(0xffffff, [0xbfd4ff, 0xffe6c0][n % 2]!, .5), (t.night - .4) * 1.6 * clear * (.25 + s * .75)); g.beginPath(); g.arc(x, y, .4 + s * s * .8, 0, 7); g.fill(); } }
     if (isDay) {
       const c = mix(0xfff6dc, 0xffa54a, t.warm); g.globalCompositeOperation = 'lighter';
-      soft(g, sx, sy, hy * 1.1, mix(0xffd68a, 0xff7a30, t.warm), .2 * clear);
-      g.globalCompositeOperation = 'source-over'; soft(g, sx, sy, rad * 4.4, c, .5 * clear);
-      g.strokeStyle = css(0xfff2d0, .12 * clear); g.lineWidth = 2.4; g.beginPath(); g.arc(sx, sy, rad * 3.5, 0, 7); g.stroke();
+      glow(g, sx, sy, hy * 1.7, mix(0xffd68a, 0xff7a30, t.warm), .3 * clear);
+      g.globalCompositeOperation = 'source-over'; glow(g, sx, sy, rad * 7.5, c, .85 * clear);
       const cx = W * .5, cy = hy * .8; g.globalCompositeOperation = 'lighter';
-      for (const [m, r, col] of [[.42, 5, 0x9fd8b0], [.72, 9, 0x88a8e0], [1.12, 4, 0xe0a078]] as const) soft(g, lerp(sx, cx, m), lerp(sy, cy, m), r * this.u, col, .16 * clear, .5);
+      for (const [m, r, col] of [[.42, 5, 0x9fd8b0], [.72, 9, 0x88a8e0], [1.12, 4, 0xe0a078]] as const) glow(g, lerp(sx, cx, m), lerp(sy, cy, m), r * 1.6 * this.u, col, .16 * clear);
       g.globalCompositeOperation = 'source-over';
     } else {
       soft(g, sx, sy, rad * 5, 0xb8ccf0, .3 * clear * t.night);
@@ -168,9 +167,11 @@ export class PondScene {
     const vq = v.createRadialGradient(W * .5, (H - S) * .4, Math.min(W, H) * .3, W * .5, (H - S) * .45, Math.max(W, H) * .68); vq.addColorStop(0, 'rgba(0,10,16,0)'); vq.addColorStop(1, 'rgba(0,10,16,.52)'); v.fillStyle = vq; v.fillRect(0, 0, W, H - S);
     const hull = relit(this.art.boat, dry, old?.boat);
     if (hull) { const w = 40 * this.u + 1; hull.g.globalCompositeOperation = 'source-atop'; hull.g.fillStyle = css(t.waterTop, .6); hull.g.fillRect(0, w, hull.w, hull.h - w); hull.g.globalCompositeOperation = 'source-over'; }
+    const jetty = relit(this.art.dock, dry, old?.dock);
+    if (jetty) { jetty.g.globalCompositeOperation = 'source-atop'; jetty.g.fillStyle = vgrad(jetty.g, S, this.bedY, [[0, css(t.waterTop, .12)], [.25, css(t.haze, .3)], [1, css(t.haze, clamp(.42 + t.murk * .25, 0, .75))]]); jetty.g.fillRect(0, S + 2, jetty.w, jetty.h - S); jetty.g.globalCompositeOperation = 'source-over'; }
     this.lit = {
       sky, mirror: mir, shore: sh, vignette: vg, clouds: this.art.clouds.map((c, n) => relight(c, mix(mix(0x59636f, 0xff9458, t.warm), 0x0a1228, t.night), Math.max(t.night * .84, t.warm * .4, grey * .5), old?.clouds[n])),
-      dock: relit(this.art.dock, dry, old?.dock), boat: hull, man: relit(this.art.man, dry * .85, old?.man)!, bed: under(this.art.bed, old?.bed),
+      dock: jetty, boat: hull, man: relit(this.art.man, dry * .85, old?.man)!, bed: under(this.art.bed, old?.bed),
       props: new Map([...this.art.props].map(([id, l]) => [id, under(l, old?.props.get(id))])),
     };
   }
@@ -251,7 +252,7 @@ export class PondScene {
       g.globalAlpha = .55 + t.cloudy * .4; g.drawImage(c.c, x, y, w, h);
     }
     /* the sun burns through thin cloud */
-    if (this.sunAt.day) { const s = this.sunAt, r = 12 * this.u, a = clamp(1.05 - t.cloudy * .95, .08, 1); g.globalAlpha = 1; soft(g, s.x, s.y, r * 2.5, mix(0xfff3cf, 0xffa95a, t.warm), .6 * a, .3); soft(g, s.x, s.y, r * 1.12, mix(0xfffdf2, 0xffdc9a, t.warm), a, .84); }
+    if (this.sunAt.day) { const s = this.sunAt, r = 12 * this.u, a = clamp(1.05 - t.cloudy * .95, .08, 1); g.globalAlpha = 1; glow(g, s.x, s.y, r * 4.2, mix(0xfff3cf, 0xffa95a, t.warm), .85 * a); soft(g, s.x, s.y, r * 1.3, mix(0xfffdf2, 0xffdc9a, t.warm), a, .6); }
     g.globalAlpha = 1; g.fillStyle = vgrad(g, hy * .62, hy, [[0, css(t.skyLow, 0)], [1, css(t.skyLow, .5)]]); g.fillRect(0, hy * .62, W, hy * .4);
     g.drawImage(lit.shore.c, 0, hy - lit.shore.h + 1, W, lit.shore.h);
   }
@@ -316,33 +317,33 @@ export class PondScene {
     for (let i = 0; i < count; i++) { const s = this.snow[i]!; if (!still) { s.x += (e.flow * 9 + Math.sin(p * .6 + i) * 2.4) * dt * s.z; s.y += dt * .009 * s.z; if (s.y > 1) s.y = 0; if (s.x < -4) s.x = W + 4; if (s.x > W + 4) s.x = -4; } g.fillStyle = css(mix(0xf4ffee, 0x8f8a5e, t.murk * .5), (.14 + .3 * s.z) * (1 - t.night * .6)); g.beginPath(); g.arc(s.x, S + 10 + s.y * (bedY - S - 6), .45 + s.z * .75, 0, 7); g.fill(); }
     g.drawImage(lit.vignette.c, 0, S + 3, W, H - S - 3);
   }
-  private waterTint(): { key: string; colour: number; amount: number } {
+  private waterTint(v = 0): { key: string; colour: number; amount: number } {
     const t = this.tone, amount = Math.round(clamp(.2 + t.murk * .32 + t.night * .24, 0, .7) * 10) / 10, k = `${this.game().loc.id}${amount}${Math.round(t.night * 4)}`;
-    return { key: k, colour: t.haze, amount };
+    return { key: `${v}|${k}`, colour: v === 1 ? mix(t.haze, 0x02080c, .5) : v === 2 ? mix(t.haze, 0xe8dcae, .34) : t.haze, amount: clamp(amount + (v === 1 ? .1 : v === 2 ? .02 : 0), 0, .8) };
   }
 
   /** Smooths simulation positions into swimming, spreads schools, and keeps wary fish off the lure. */
   private drawSchool(g: G, game: Game, dt: number, still: boolean): void {
-    const tint = this.waterTint(), t = this.tone, L = game.lure, bite = game.bite?.agent, ease = 1 - Math.exp(-dt * 5), right = this.W - 3;
+    const tints = [0, 1, 2].map((v) => this.waterTint(v)), t = this.tone, L = game.lure, bite = game.bite?.agent, ease = 1 - Math.exp(-dt * 5), right = this.W - 3;
     const lx = L ? this.X(L.dist) : 0, ly = L ? this.lureY(L.depth) : 0;
     const list = game.eco.agents.filter((a) => a.alive).sort((a, b) => a.kg - b.kg);
     for (const a of list) {
-      const len = clamp(Math.cbrt(a.kg) * 26, 13, 104) * this.u ** .6; let s = this.seen.get(a.id);
+      const v1 = (a.id * .6180339) % 1, v2 = (a.id * .7548776) % 1, len = clamp(Math.cbrt(a.kg) * 26, 13, 104) * this.u ** .6 * (.8 + v1 * .4); let s = this.seen.get(a.id);
       let tx = this.X(a.x) + Math.sin(a.id * 12.9) * (15 + len * .55), ty = this.Y(a.d) + Math.sin(a.id * 78.2) * ((a.sp.school ? 17 : 11) + len * .3);
       let ox = 0, oy = 0; const keen = a.interest > .25 || a === bite;
       if (a === bite && L) { tx = lx - (a.vx >= 0 ? 1 : -1) * len * .48; ty = ly; }
       else if (keen && L) { const k = clamp(a.interest, 0, 1); tx = lerp(tx, this.X(a.x), k); ty = lerp(ty, this.Y(a.d), k); }
       else if (L) { const dx = tx - lx, dy = ty - ly, gap = Math.hypot(dx, dy) || 1, keep = 30 + len * .55; if (gap < keep) { ox = (dx / gap) * (keep - gap); oy = (dy / gap) * (keep - gap) * .8; } }
       ty = clamp(ty + oy, this.S + 9 + len * a.sp.body * .5, this.bedY - len * a.sp.body * .32); tx += ox;
-      if (!s) { s = { x: tx, y: ty, face: a.vx >= 0 ? 1 : -1, rot: 0, phase: a.id, ox: 0, oy: 0, id: a.id, alpha: 0 }; this.seen.set(a.id, s); }
+      if (!s) { s = { x: tx, y: ty, face: a.vx >= 0 ? 1 : -1, rot: 0, phase: a.id * 2.399, ox: 0, oy: 0, id: a.id, alpha: 0 }; this.seen.set(a.id, s); }
       const k = a === bite ? 1 - Math.exp(-dt * 11) : ease, px = s.x, py = s.y; s.x += (tx - s.x) * k; s.y += (ty - s.y) * k;
       const vx = (s.x - px) / Math.max(dt, .004), vy = (s.y - py) / Math.max(dt, .004), want = keen && L ? (lx >= s.x ? 1 : -1) : Math.abs(vx) > 1.2 ? Math.sign(vx) : Math.sign(s.face) || 1;
       s.face += clamp(want - s.face, -dt * 5, dt * 5); s.rot += (clamp(vy / (Math.abs(vx) + 16), -.5, .5) - s.rot) * ease;
-      const pace = Math.min(1, Math.hypot(vx, vy) / 46), quick = a.mind === 'flee' || a.mind === 'hunt' || a === bite; if (!still) s.phase += dt * (3.2 + pace * 9 + (quick ? 8 : 0)) * (len < 18 ? 1.8 : 1);
+      const pace = Math.min(1, Math.hypot(vx, vy) / 46), quick = a.mind === 'flee' || a.mind === 'hunt' || a === bite; if (!still) s.phase += dt * (3.2 + pace * 9 + (quick ? 8 : 0)) * (len < 18 ? 1.8 : 1) * (.72 + v2 * .56);
       /* never show part of a fish: fade out before the edges */
       const half = len * .56, edge = clamp((right - s.x - half) / 12, 0, 1) * clamp((s.x - half - 2) / 12, 0, 1), deep = (s.y - this.S) / (this.bedY - this.S);
       s.alpha += ((a === bite ? 1 : clamp(1 - deep * t.murk * .16 - t.murk * .14, .72, 1)) - s.alpha) * ease; const alpha = s.alpha * edge;
-      if (alpha > .03) { const f = Math.abs(s.face) < .2 ? (s.face < 0 ? -.2 : .2) : s.face; drawFish(g, fishSprite(a.sp, tint), { x: s.x, y: s.y, len, dir: f, rot: s.rot * Math.sign(f), phase: s.phase, wag: still ? 0 : .55 + pace * .5 + (quick ? .35 : 0), alpha }, this.dpr); }
+      if (alpha > .03) { const f = Math.abs(s.face) < .2 ? (s.face < 0 ? -.2 : .2) : s.face; drawFish(g, fishSprite(a.sp, tints[a.id % 3]!), { deep: .9 + v2 * .22, x: s.x, y: s.y, len, dir: f, rot: s.rot * Math.sign(f), phase: s.phase, wag: still ? 0 : .55 + pace * .5 + (quick ? .35 : 0), alpha }, this.dpr); }
     }
     if (this.seen.size > 120) { const live = new Set(list.map((a) => a.id)); for (const id of this.seen.keys()) if (!live.has(id)) this.seen.delete(id); }
   }
@@ -431,7 +432,7 @@ export class PondScene {
 
   private drawLine(g: G, game: Game, still: boolean): void {
     const p = game.phase, f = game.fight, tip = this.rod.tip, h = this.hook, t = this.tone;
-    if (p === 'ready' || p === 'charging' || (p === 'landed' && !this.leap)) { const s = still ? 0 : Math.sin(this.ph * 1.8) * 2.5, y = Math.min(tip.y + 15 * this.u, this.S - 6); g.strokeStyle = css(0xffffff, .55); g.lineWidth = .7; g.beginPath(); g.moveTo(tip.x, tip.y); g.quadraticCurveTo(tip.x + s * .4, (tip.y + y) / 2, tip.x + s, y); g.stroke(); this.drawLure(g, game, tip.x + s, y, 1.2); return; }
+    if (p === 'ready' || p === 'charging' || (p === 'landed' && !this.leap)) { const s = still ? 0 : Math.sin(this.ph * 1.8) * 2.5, y = Math.min(tip.y + 15 * this.u, this.S - 6); g.strokeStyle = css(0xffffff, .55); g.lineWidth = .7; g.beginPath(); g.moveTo(tip.x, tip.y); g.quadraticCurveTo(tip.x + s * .4, (tip.y + y) / 2, tip.x + s, y); g.stroke(); this.drawLure(g, game, tip.x + s, y, .4); return; }
     if (this.leap) return;
     const airborne = p === 'flying' || (f && this.jump > 0), len = f ? this.hookLen() : 0, dir = f && this.jump > 0 ? -1 : h.face < 0 ? Math.min(-.2, h.face) : Math.max(.2, h.face);
     let mx = h.x, my = h.y, rot = h.rot;
@@ -446,7 +447,15 @@ export class PondScene {
     if (under) { g.strokeStyle = css(mix(col, t.haze, .35), .6); g.lineWidth = .8; g.beginPath(); g.moveTo(ex, ey); g.lineTo(mouth.x, mouth.y); g.stroke(); if (!still && Math.random() < (f ? .07 : .018)) this.ring(ex, f ? .7 : .4, false); }
     if (f) { drawFish(g, fishSprite(f.base), { x: mx, y: my, len, dir, rot, phase: this.ph * (this.jump > 0 ? 16 : f.beh === 'rest' ? 5 : 12), wag: still ? 0 : this.jump > 0 || f.beh === 'shake' ? 1.4 : 1, alpha: 1 }, this.dpr); return; }
     if (p !== 'flying' && TECH[game.save.rig.tech].mode === 'wait' && game.save.rig.tech !== 'bottom') this.drawFloat(g, ex, ey + (p === 'bite' ? (game.bite && game.bite.t < game.bite.nib ? 2 + Math.sin(this.ph * 26) * 2 : 9) : 0), still);
-    this.drawLure(g, game, mx, my, 1);
+    this.drawLure(g, game, mx, my, p === 'flying' ? .42 : .52);
+    if (p !== 'flying') this.glint(g, mx + 2.5 * this.u, my, still);
+  }
+  /** Light catching the lure: small, but the eye finds it. */
+  private glint(g: G, x: number, y: number, still: boolean): void {
+    const k = still ? .5 : Math.max(0, Math.sin(this.ph * 2.6)) ** 6, a = 1 - this.tone.night * .35, r = (2 + k * 3.6) * this.u;
+    g.globalCompositeOperation = 'lighter'; glow(g, x, y, 9 * this.u, 0xeafcff, (.16 + k * .34) * a);
+    if (k > .05) { g.strokeStyle = css(0xffffff, k * .95 * a); g.lineWidth = .9; g.beginPath(); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke(); }
+    g.globalCompositeOperation = 'source-over';
   }
   private drawFloat(g: G, x: number, y: number, still: boolean): void {
     const a = still ? 0 : Math.sin(this.ph * 2.2) * .1; g.fillStyle = css(0xd8432e, .22); g.beginPath(); g.ellipse(x, y + 6, 3, 4.5, 0, 0, 7); g.fill();
@@ -459,10 +468,10 @@ export class PondScene {
     g.save(); g.translate(x, y); g.scale(s, s); g.rotate(wob);
     const hookAt = (hx: number, hy: number) => { g.strokeStyle = '#d5dadd'; g.lineWidth = .9; g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx, hy + 3); g.arc(hx + 1.7, hy + 3, 1.7, Math.PI, .2, true); g.stroke(); };
     const body = (w: number, h: number, a: string, b: string, c: string) => { const q = g.createLinearGradient(0, -h, 0, h); q.addColorStop(0, a); q.addColorStop(.5, b); q.addColorStop(1, c); g.fillStyle = q; g.beginPath(); g.ellipse(w * .9, 0, w, h, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(w * .8, -h * .4, w * .6, h * .18, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(w * .3, -h * .1, 1, 0, 7); g.fill(); g.fillStyle = '#000'; g.beginPath(); g.arc(w * .3, -h * .1, .55, 0, 7); g.fill(); };
-    if (tech === 'soft') { hookAt(6, 1); body(6.5, 2.3, '#7fae4a', '#dfe8b8', '#f2f0dc'); g.fillStyle = '#c8d694'; g.beginPath(); g.moveTo(11, -1); g.quadraticCurveTo(15, wob * 12, 17, -3 + wob * 14); g.lineTo(17, 3 + wob * 14); g.quadraticCurveTo(14, 1, 11, 1); g.fill(); }
-    else if (tech === 'jig' || tech === 'bottom') { hookAt(tech === 'jig' ? 13 : 4, 0); if (tech === 'jig') body(7.5, 1.9, '#4a7fb8', '#e6eef4', '#c34a6a'); else { body(3.6, 2.4, '#c98a6a', '#e8b89a', '#a8644a'); g.fillStyle = '#6d7276'; g.beginPath(); g.arc(-4, 2, 2.6, 0, 7); g.fill(); } }
+    if (tech === 'soft') { hookAt(6, 1); body(6.5, 2.3, '#4c4a2c', '#8d8356', '#d9d0b0'); g.fillStyle = '#8d8356'; g.beginPath(); g.moveTo(11, -1); g.quadraticCurveTo(15, wob * 12, 17, -3 + wob * 14); g.lineTo(17, 3 + wob * 14); g.quadraticCurveTo(14, 1, 11, 1); g.fill(); }
+    else if (tech === 'jig' || tech === 'bottom') { hookAt(tech === 'jig' ? 13 : 4, 0); if (tech === 'jig') body(7.5, 1.9, '#3d5f7c', '#c9d3d9', '#8b979e'); else { body(3.6, 2.4, '#c98a6a', '#e8b89a', '#a8644a'); g.fillStyle = '#6d7276'; g.beginPath(); g.arc(-4, 2, 2.6, 0, 7); g.fill(); } }
     else if (tech === 'live' || tech === 'dead') { hookAt(3, 1); body(5, 1.9, '#5f7a84', '#dfe9ec', '#ffffff'); g.fillStyle = '#9fb0b4'; g.beginPath(); g.moveTo(9, 0); g.lineTo(13, -2.4); g.lineTo(12, 0); g.lineTo(13, 2.4); g.fill(); }
-    else { hookAt(4, 1.6); hookAt(10, 1.4); body(tech === 'vib' ? 5.4 : 7, tech === 'vib' ? 3 : 2.3, '#c23b2e', '#f0c05a', '#f6f2e2'); if (tech === 'hard' || tech === 'troll') { g.fillStyle = 'rgba(230,240,245,.75)'; g.beginPath(); g.moveTo(0, .6); g.lineTo(-4, 4.4); g.lineTo(1.4, 2.4); g.fill(); } }
+    else { hookAt(4, 1.6); hookAt(10, 1.4); const hue = ({ hard: ['#3f5245', '#aab5a8', '#e9e6d6'], surface: ['#5b4a34', '#c9b88e', '#efe6cd'], vib: ['#4a4030', '#a8925a', '#d8c79a'], troll: ['#23405f', '#9db4c4', '#eef1ef'] } as Record<string, [string, string, string]>)[tech]!; body(tech === 'vib' ? 5.4 : 7, tech === 'vib' ? 3 : 2.3, ...hue); if (tech === 'hard' || tech === 'troll') { g.fillStyle = 'rgba(230,240,245,.75)'; g.beginPath(); g.moveTo(0, .6); g.lineTo(-4, 4.4); g.lineTo(1.4, 2.4); g.fill(); } }
     g.restore();
   }
 

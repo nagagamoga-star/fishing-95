@@ -28,6 +28,8 @@ export const UPGRADES = {
   luck: { name: 'Lucky Lure', desc: 'Valuable fish turn up more often.', base: 150, growth: 2.6 },
 } as const;
 const STEP = 1 / 30;
+/** Seconds. The window opens when the fish has the lure; a strike up to EARLY before that still hooks. */
+export const STRIKE = { window: 2.8, assistWindow: 4.2, early: .3 } as const;
 
 export class Game {
   readonly fsm = new Fsm<Phase>('ready', TABLE);
@@ -35,10 +37,10 @@ export class Game {
   env!: Env; eco!: Ecosystem; lure: LureState | null = null; fight: Fight | null = null; landing: Landing | null = null;
   lastCatch: Catch | null = null;
   power = 0; flight = 0; near = 0;
-  bite: { agent: Agent; t: number; nib: number; delay: number; window: number; announced: boolean } | null = null;
+  bite: { agent: Agent; t: number; nib: number; delay: number; window: number; quick: number; announced: boolean } | null = null;
   tournament: { left: number; score: number } | null = null;
   event: { id: string; name: string; left: number } | null = null;
-  private tank = false; private twitched = false; private netted = false; private t = 0; private acc = 0; private eventIn = 70; private autoIn = 20;
+  private tank = false; private twitched = false; private netted = false; private sinceStrike = 9; private t = 0; private acc = 0; private eventIn = 70; private autoIn = 20;
   private events: GameEvent[] = [];
   private readonly rng: Rng;
 
@@ -108,7 +110,7 @@ export class Game {
   /* ---------- commands ---------- */
   reset(msg?: string): void {
     this.fsm.state = 'ready'; this.lure = null; this.fight = null; this.bite = null; this.landing = null; this.tank = false;
-    this.controls.wind = false;
+    this.controls.wind = false; this.sinceStrike = 9;
     if (msg) this.say('status', msg);
   }
   castStart(): void {
@@ -130,15 +132,20 @@ export class Game {
   twitch(): void { if (this.phase === 'present') { this.twitched = true; this.say('twitch'); } }
   net(): void { this.netted = true; }
   strike(): void {
-    if (this.phase === 'present') return this.say('status', 'Nothing there.');
+    if (this.phase === 'present') { this.sinceStrike = 0; return this.say('status', 'Nothing there.'); }
     const b = this.bite;
     if (this.phase !== 'bite' || !b || !this.lure) return;
-    if (b.nib && b.t < b.nib) return this.reset('Struck on the nibble and pulled it away. Wait for the run.');
-    if (b.delay && b.t < b.delay) return this.reset('Too quick. You pulled the lure out of its mouth.');
-    const late = (b.t - b.nib - b.delay) / b.window;
+    if (b.nib && b.t < b.nib - STRIKE.early) return this.reset('Struck on the nibble and pulled it away. Wait for the run.');
+    if (b.delay && b.t < b.delay - STRIKE.early) return this.reset('Too quick. You pulled the lure out of its mouth.');
     const fish = hooked(b.agent.sp.name, b.agent.kg, b.agent.p);
     b.agent.alive = false; b.agent.mindT = 60;
-    this.startFight(fish, this.lure.dist, late < .6 ? .95 : .7);
+    this.startFight(fish, this.lure.dist, b.t - b.nib - b.delay < b.quick ? .95 : .7);
+  }
+  /** Share of the strike window left, 1 to 0, or null when a strike would not hook. */
+  strikeLeft(): number | null {
+    const b = this.bite;
+    if (this.phase !== 'bite' || !b || b.t < b.nib + b.delay) return null;
+    return clamp(1 - (b.t - b.nib - b.delay) / b.window, 0, 1);
   }
   /** Practice fight: any species, nothing recorded. */
   hookTank(name: string, cls: 'average' | 'large' | 'trophy'): void {
@@ -231,6 +238,7 @@ export class Game {
     this.tickEvents(dt);
     const rig = s.rig;
     let lure: Lure | null = null;
+    this.sinceStrike += dt;
     if (this.phase === 'charging') { this.t += dt; this.power = (1 - Math.cos(this.t * (s.settings.assist ? 2 : 3))) / 2; }
     else if (this.phase === 'flying') { this.flight += dt; if (this.flight >= .8) this.splashdown(); }
     else if (this.phase === 'present' && this.lure) {
@@ -292,11 +300,13 @@ export class Game {
   private startBite(agent: Agent): void {
     const tech = this.save.rig.tech, assist = this.save.settings.assist, mode = TECH[tech].mode;
     const nib = mode === 'wait' ? .7 + this.rng() * (tech === 'dead' ? 2.2 : 1.4) : 0, delay = tech === 'surface' ? (assist ? .2 : .45) : 0;
-    this.bite = { agent, t: 0, nib, delay, window: (tech === 'live' ? 1.6 : 1.2) * (assist ? 2 : 1), announced: !nib };
+    this.bite = { agent, t: 0, nib, delay, window: assist ? STRIKE.assistWindow : STRIKE.window, quick: (tech === 'live' ? .96 : .72) * (assist ? 2 : 1), announced: !nib };
     this.fsm.go('bite');
     if (nib) this.say('nibble', 'Nibble. Wait for it.');
     else if (delay) this.say('boof', 'BOOF!');
     else this.say('strike', 'HIT! STRIKE!');
+    /* the player struck a moment before the fish did: count it */
+    if (this.sinceStrike + nib + delay <= STRIKE.early) { this.bite.t = nib + delay; this.strike(); }
   }
   private stepBite(dt: number): void {
     const b = this.bite!;

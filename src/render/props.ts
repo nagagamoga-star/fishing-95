@@ -82,16 +82,20 @@ export function shore(loc: Location, w: number, h: number, scale: number): Layer
 /* ---------- dock and boats ---------- */
 /** Origin: x 0 at the left edge, y `deck` is the walking surface; posts run to the bed. */
 export function dock(w: number, deck: number, water: number, bed: number, scale: number): Layer {
-  const L = layer(w + 8, bed, scale), g = L.g, r = seeded(41);
+  const L = layer(w + 34, bed + 8, scale), g = L.g, r = seeded(41), span = bed - water;
   const post = (x: number, pw: number, dark: number) => {
     g.fillStyle = hgrad(g, x, x + pw, [[0, css(mix(0x5d4a38, 0, dark))], [.35, css(mix(0x9c8468, 0, dark))], [1, css(mix(0x3e3024, 0, dark))]]); g.fillRect(x, deck + 2, pw, bed - deck - 2);
     g.strokeStyle = css(0x2a1e14, .4); g.lineWidth = .6; for (let i = 0; i < 4; i++) { const px = x + 1 + r() * (pw - 2); g.beginPath(); g.moveTo(px, deck + 6); g.lineTo(px + (r() - .5) * 2, bed); g.stroke(); }
     /* wet band, tide line and weed */
     g.fillStyle = vgrad(g, water - 9, water + 5, [[0, css(0x120c08, 0)], [.45, css(0x120c08, .62)], [1, css(0x0d1210, .7)]]); g.fillRect(x, water - 9, pw, 14);
-    g.fillStyle = vgrad(g, water + 4, bed, [[0, css(0x1f3a2c, .72)], [1, css(0x0d2622, .85)]]); g.fillRect(x, water + 4, pw, bed - water);
+    g.fillStyle = css(0xd8d2b8, .4); g.fillRect(x, water - 5.5, pw, 1); g.fillStyle = css(0x5f7a3a, .55); g.fillRect(x, water + 1, pw, 4.5);
+    g.fillStyle = vgrad(g, water + 4, bed, [[0, css(0x33402c, .5)], [1, css(0x1a2f2a, .55)]]); g.fillRect(x, water + 4, pw, bed - water);
     for (let i = 0; i < 12; i++) { g.fillStyle = css(r() < .5 ? 0x6f8a4a : 0xbfb9a2, .5); g.beginPath(); g.arc(x + r() * pw, water + r() * 34, .7 + r() * 1.1, 0, 7); g.fill(); }
   };
   post(w * .24, 5, .42); post(w * .74, 5, .42);
+  /* cross-braces and a rubble bank, so it reads as a jetty in shallow water */
+  const brace = (x0: number, y0: number, x1: number, y1: number, dark: number) => { for (const [lw, c, o] of [[4.4, 0x2a2018, 0], [3, 0x7d6850, -.4], [1, 0xa8927a, -1]] as const) { g.strokeStyle = css(mix(c, 0, dark)); g.lineWidth = lw; g.beginPath(); g.moveTo(x0, y0 + o); g.lineTo(x1, y1 + o); g.stroke(); } };
+  brace(w * .13, water + span * .1, w * .87, water + span * .46, .3); brace(w * .87, water + span * .1, w * .13, water + span * .46, .12); brace(w * .1, water + span * .5, w * .9, water + span * .5, .2);
   /* deck seen slightly from above */
   const d = 8;
   poly(g, [[0, deck - d * .45], [w - 7, deck - d * .45], [w, deck + d * .55], [0, deck + d * .55]]); g.fillStyle = vgrad(g, deck - 4, deck + 5, [[0, css(0xb29d80)], [1, css(0x8f7a5f)]]); g.fill();
@@ -106,6 +110,7 @@ export function dock(w: number, deck: number, water: number, bed: number, scale:
   g.strokeStyle = css(0x2a1d12, .4); g.lineWidth = .5; for (let i = 0; i < 9; i++) { const y = deck + 5 + r() * 5.5, x = r() * w * .6; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 10, y + (r() - .5) * 2, x + 20, y + (r() - .5) * 2, x + 16 + r() * 26, y); g.stroke(); }
   post(w * .1, 7.5, 0); post(w - 13, 7.5, 0);
   g.fillStyle = css(0x3a2c1f, .55); g.fillRect(0, deck + 11, w, 1.6);
+  for (let row = 3; row >= 0; row--) for (let i = 0; i < 7 - row * 1.5; i++) { const q = 5 + r() * 5; boulder(g, i * 12.5 + r() * 7 - 2, bed + 7 - row * 7.5, q * 1.25, q, [0x4d5048, 0x3f433e, 0x5a584c][Math.floor(r() * 3)]!, r); }
   return L;
 }
 /** Hull with the waterline at y = `wl`. */

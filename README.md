@@ -1,4 +1,4 @@
-# Fishing 95 V3.0
+# Fishing 95 V3.0.1
 
 A Windows 95 flavoured fishing game set in a fictionalised North Queensland.
 TypeScript (strict), Canvas 2D, Vite, Vitest, Playwright. No runtime libraries.
@@ -21,6 +21,13 @@ Hold CAST (or Space) and release. Twitch: T. Net: N. Rod direction: arrow keys.
 See `docs/` for architecture, decisions, save migration, design and what is not done.
 
 ## Changelog
+### V3.0.1
+- Strike window is now 2.8 s (4.2 s assisted), up from 1.2 to 1.6 s. A strike up to 0.3 s early also hooks.
+  A ring around the STRIKE button shows the time left. The quick-reaction bonus keeps its old timing.
+- STRIKE now responds on touch instead of on release.
+- Soft sun glow with no ring, lures to scale with natural colours and an underwater glint.
+- More variety within schools, a braced jetty on a rubble bank, and more room above the taskbar.
+
 ### V3.0
 - Realistic Pond.exe scene, drawn entirely in Canvas 2D: soft clouds, hazy hills and tree line,
   moving reflections, sun glitter, light shafts, caustics and drifting particles.

@@ -185,20 +185,20 @@ export function fishSprite(sp: Species, water?: { key: string; colour: number; a
     const base = fishSprite(sp).full, l = layer(SPRITE_W, SPRITE_H);
     l.g.drawImage(base, 0, 0); l.g.globalCompositeOperation = 'source-atop'; l.g.fillStyle = css(water.colour, water.amount); l.g.fillRect(0, 0, SPRITE_W, SPRITE_H);
     full = l.c;
-    /* keep only the current lighting for each species */
-    for (const k of cache.keys()) if (k.startsWith(sp.name + '|')) cache.delete(k);
+    /* keep only the current lighting for each species and shade */
+    for (const k of cache.keys()) if (k.startsWith(`${sp.name}|${water.key.split('|')[0]}|`)) cache.delete(k);
   } else full = paint(sp).c;
   const mid = shrink(full, 170), s: FishSprite = { full, mid, small: shrink(mid, 60) };
   cache.set(key, s);
   return s;
 }
 
-export interface Swim { x: number; y: number; len: number; dir: number; rot: number; phase: number; wag: number; alpha: number }
+export interface Swim { x: number; y: number; len: number; dir: number; rot: number; phase: number; wag: number; alpha: number; /** body depth, 1 is standard */ deep?: number }
 /** Draws the sprite in vertical slices so a wave travels down the spine and the tail beats. */
 export function drawFish(g: G, s: FishSprite, o: Swim, px = 2): void {
   const k = o.len / SPAN, real = o.len * px, img = real > 150 ? s.full : real > 46 ? s.mid : s.small, sc = img.width / SPRITE_W;
   const n = o.len < 16 ? 4 : o.len < 40 ? 10 : Math.min(30, Math.round(o.len / 3)), step = SPRITE_W / n;
-  g.save(); g.globalAlpha *= o.alpha; g.translate(o.x, o.y); g.rotate(o.rot); g.scale(k * o.dir, k);
+  g.save(); g.globalAlpha *= o.alpha; g.translate(o.x, o.y); g.rotate(o.rot); g.scale(k * o.dir, k * (o.deep ?? 1));
   for (let i = 0; i < n; i++) {
     const x = i * step, t = 1 - (x + step / 2) / SPRITE_W; /* 0 snout, 1 tail */
     const amp = o.wag * (2 + 17 * t * t), dy = Math.sin(o.phase - t * 4.2) * amp;
