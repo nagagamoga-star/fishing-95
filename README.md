@@ -57,3 +57,5 @@ JavaScript in a single `index.html` (fish photos embedded as data URIs).
 
 - **v2.0 line:** more effects and a 3D version (the 3.x realistic scene
   came first).
+
+<!-- Pages redeploy trigger 2026-12-31 -->
