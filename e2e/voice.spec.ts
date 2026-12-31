@@ -21,7 +21,7 @@ test('catch: cheer, then name and coins, with a picture and no overlap', async (
   await page.click('#title'); await page.evaluate(() => { const g = (window as any).game; g.hookTank('Coral Trout', 'trophy'); }); await land(page);
   await expect(page.locator('.catch img.photo')).toBeVisible({ timeout: 60000 }); await expect(page.locator('#catchFish')).toBeHidden(); await expect(page.locator('.credit')).toContainText('CC BY 2.0'); await page.waitForTimeout(9000);
   const said = await heard(page), i = said.indexOf('You caught a Coral Trout!');
-  expect(i).toBeGreaterThan(0); expect(said[i - 1]).toMatch(/!$/); expect(said.join(' ')).toMatch(/You caught a Coral Trout! [a-z-]+ (hundred and [a-z-]+ )?centimetres long\..*coins/); expect(await page.locator('.catch .fact').count()).toBe(1); /* first of its kind */ expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0);
+  expect(i).toBeGreaterThan(0); expect(said[i - 1]).toMatch(/[!?]$/); expect(said.join(' ')).toMatch(/You caught a Coral Trout! [a-z-]+ (hundred and [a-z-]+ )?centimetres long\..*coins/); expect(await page.locator('.catch .fact').count()).toBe(1); /* first of its kind */ expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0);
   await page.screenshot({ path: 'test-results/catch-card.png' });
   const n = said.length; await page.click('#hearCatch'); await page.waitForTimeout(300); expect((await heard(page))[n]).toContain('Coral Trout');
   await page.click('[data-act="release"]'); await page.click('[data-app="journal"]'); await page.waitForTimeout(1200);

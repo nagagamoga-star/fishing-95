@@ -1,11 +1,11 @@
 /** Short true facts about real fish and places. Sources: docs/FACTS.md. Made-up creatures say so. */
-export const FISH_FACTS: Record<string, readonly [string, string]> = {
+export const FISH_FACTS: Record<string, readonly string[]> = {
   'Minnow': ['Minnow dads stay home and guard the eggs until they hatch.', 'If a minnow gets hurt, its skin gives off a scent that warns the other minnows.'],
   'Perch': ['The golden perch has another name... the yellowbelly!', 'Some golden perch have swum 2,000 kilometres along our rivers.'],
   'Sooty Grunter': ['It is called sooty because it is dark, like chimney soot.', 'Sooty grunters eat almost anything... insects, frogs, shrimp, even palm berries!'],
   'Bream': ['Bream munch on crabs, shellfish and worms.', 'Some bream start life as boys, and turn into girls later on.'],
   'Catfish': ['An eel-tailed catfish dad builds a nest out of gravel, and guards the eggs.', 'Those whiskers are called barbels, and this catfish has four pairs of them.'],
-  'Barramundi': ['Most barramundi start life as boys, and turn into girls when they get big.', 'The name barramundi is thought to come from an Aboriginal word for a river fish with large scales.'],
+  'Barramundi': ['Most barramundi start life as boys, and turn into girls when they get big.', 'The name barramundi is thought to come from an Aboriginal word for a river fish with large scales.', 'A barramundi can grow over a metre long. What an athlete!'],
   'Mangrove Jack': ['Young mangrove jacks grow up in rivers and creeks, then move out to the reefs.', 'A mangrove jack can live for up to 39 years.'],
   'Sand Whiting': ['When a sand whiting gets a fright, it can bury itself in the sand.', 'Sand whiting use their pointy noses to dig up worms, yabbies and pipis.'],
   'Flathead': ['A flathead lies still under the sand, then ambushes fish that swim past.', 'The dusky flathead is the biggest flathead in Australia. It can grow longer than a metre!'],
@@ -21,6 +21,17 @@ export const FISH_FACTS: Record<string, readonly [string, string]> = {
   'The Mangrove Ghost': ['The Mangrove Ghost is made up, but it is based on the real mangrove jack.', 'This ghost is just pretend, so there is nothing to be scared of.'],
   'Sunset King': ['The Sunset King is a made-up legend, dreamed up for this game.', 'This king is pretend, but the giant trevally is a real heavyweight.'],
   'Storm Marlin': ['The Storm Marlin is made up, but black marlin are very real.', 'This one is a pretend legend. Real boats head home when a storm rolls in!'],
+};
+/** Said on arrival. The caption shows it too. */
+export const WELCOMES: Record<string, string> = {
+  pond: 'Welcome to Sunnyvale Pond, folks... where the dragonflies start life underwater, and every champion starts out small!',
+  river: "Welcome to Ross River, folks... three weirs, one mighty river, and barramundi in the water!",
+  strand: "Welcome to The Strand, folks... Townsville's famous beachfront, where the dugongs cruise Cleveland Bay!",
+  mangrove: 'Welcome to the mangroves, folks... thirty-one kinds of them around Hinchinbrook, and a fish behind every root!',
+  headland: 'Welcome to the Rocky Headland, folks... where humpback whales swim past every winter!',
+  bay: 'Welcome to Island Bay, folks... inspired by Magnetic Island, home of koalas and rock-wallabies!',
+  reef: 'Welcome to the Great Barrier Reef, folks... so big, you can see it from SPACE!',
+  offshore: 'Welcome to the Offshore Grounds, folks... deep blue water, where the black marlin roam!',
 };
 export const PLACE_FACTS: Record<string, readonly [string, string, string]> = {
   pond: ['This pond is made up, but real ponds are full of life too.', 'Baby dragonflies live underwater, then climb out and grow wings.', 'Tadpoles start out in ponds, and slowly turn into frogs.'],

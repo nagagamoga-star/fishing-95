@@ -23,6 +23,15 @@ stops if the two do not match.
 
 Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
+## Version 3.4
+
+- **The helper is now a big-game announcer:** deep, unhurried and theatrical, with a dramatic
+  pause before the punchline, and warm underneath. Everyday fish get a friendly call, rare fish
+  a stadium roar, legends a grand final, and the Leviathan a hush... then an explosion.
+- New calls for nibbles, bites, misses, records, new species, facts and arriving at a place.
+- Automatic voice choice now prefers the deepest natural Australian voice on the device.
+  Shop, map and message read-aloud uses the same voice, calmer.
+
 ## Version 3.3
 
 - **A livelier helper voice:** a cheerful Aussie fishing mate. Lines are spoken a phrase at a

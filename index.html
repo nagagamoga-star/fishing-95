@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fishing 95 V3.3</title>
+<title>Fishing 95 V3.4</title>
 <link rel="icon" href="data:,">
   <style>
 /* Design tokens: see docs/DESIGN.md */
@@ -3283,118 +3283,143 @@ var Sound = class {
 	}
 };
 // src/audio/lines.ts
-/** What the helper says: a cheerful fishing mate. Every catch line ends with an exclamation mark, because it is good news. */
+/** What the helper says: a big-game sports announcer who is really on your side. Three dots are a dramatic pause; capitals are for the caption. */
 var LINES = {
 	catch: [
-		"That's a reel beauty!",
-		"Nice one, mate. Good catch!",
-		"You're really hooked on this!",
-		"Got him! Lovely work!",
-		"Beauty! Well done, you!",
-		"O-fish-ally caught!",
-		"Nice and easy... and in the net!",
-		"You're on a roll... or should I say, on a reel!",
-		"There we go. Another good one!",
-		"No worries at all... you made that look easy!",
-		"Good things come to those who bait!",
-		"Fin-tastic catch!"
+		"And he's hooked a beauty! A reel classic!",
+		"It's in the net... and that is how it's done!",
+		"And the catch of the day goes to... YOU!",
+		"Smooth cast. Clean strike. What a play!",
+		"That catch was fin-tastic... the judges are impressed!",
+		"He shoots... he scores... he FISHES!",
+		"Textbook fishing, folks! Absolutely o-fish-al!",
+		"Down goes the float... up goes the crowd!",
+		"Good things come to those... who bait!",
+		"And that one's in the books! Lovely work!",
+		"Another one on the board! You're on a roll... or is it a reel?!",
+		"The rod... the reel... the REAL deal!"
 	],
 	big: [
-		"Wow! What a fish!",
-		"Ripper! Everybody, look at this one!",
-		"Oh my goodness... that is amazing!",
-		"Holy mackerel! What a beauty!",
-		"You little ripper! That's a rare one!",
-		"Whoa! That's o-fish-ally awesome!",
-		"Unbelievable! You're a natural!",
-		"Hook, line and sinker! What a catch!"
+		"UNBELIEVABLE! That is a trophy fish, ladies and gentlemen!",
+		"Oh, what a catch! The stadium is ROARING!",
+		"Hook... line... and SINKER! What a moment!",
+		"Stop the clock! That... is a rare one!",
+		"Holy mackerel! They are dancing in the stands!",
+		"From out of the deep... comes a CHAMPION!",
+		"You don't see that every day, folks... what a RIPPER!",
+		"He went for the big one... and he GOT it!"
 	],
 	legend: [
-		"No way! No way! You caught a legend!",
-		"Stop the boat! Look at the size of that!",
-		"Incredible! They'll be telling this story for years!",
-		"That's the catch of a lifetime! Woo hoo!",
-		"You absolute legend! I can't believe it!"
+		"This is it... the final seconds... HE'S DONE IT! He has landed a legend!",
+		"Ladies and gentlemen... you are watching HISTORY!",
+		"They said it couldn't be done... they were WRONG!",
+		"The siren sounds... the crowd erupts... GRAND FINAL glory!",
+		"In all my years calling fish... I have never... seen ANYTHING like it!"
+	],
+	awe: [
+		"Shh... nobody move... it can't be... IT IS! The biggest fish of them all!",
+		"Quiet, please... something is rising... something huge... OH MY GOODNESS! WHAT A MONSTER!",
+		"I can hardly say it... folks... the legend... is REAL! Unbelievable scenes!"
 	],
 	best: [
-		"That's your biggest one ever!",
-		"A new personal best! Fantastic!",
-		"You beat your own record! Ripper!",
-		"Bigger than ever! You just keep getting better!"
+		"A NEW PERSONAL BEST! The crowd goes wild!",
+		"The old record... is GONE! Your biggest one ever!",
+		"Bigger... better... it's a NEW RECORD!",
+		"Tear up the record books... that's your best yet!"
+	],
+	fresh: [
+		"A species never seen before in these waters... history is made!",
+		"Hold the phone... that's a BRAND NEW fish for the collection!",
+		"Ladies and gentlemen... please welcome... a new species!",
+		"A first! A debut! Give it up for the new fish in town!"
 	],
 	miss: [
-		"Ah, he slipped away. He was just fishing for compliments.",
-		"So close! Have another go.",
-		"Good try, mate. The next one's yours.",
-		"Oh well... there are plenty more fish in the sea.",
-		"Cheeky fish! He'll be back.",
-		"Nearly had him! You're getting better.",
-		"No worries. Even the best anglers miss a few.",
-		"That one got off the hook. Cast again!"
+		"Ohhh, so close! That one lives to swim another day.",
+		"He slips away... but what a contest!",
+		"Denied... at the last second! Shake it off, champ.",
+		"The fish takes that round. You'll get the next one.",
+		"Ohhh... he was just fishing for compliments.",
+		"Not this time, folks... but this angler never gives up!",
+		"So close... you could almost smell it! Go again.",
+		"Plenty more fish in the sea... and plenty more time on the clock."
+	],
+	nibble: [
+		"Something's on the line... get ready!",
+		"The rod bends... this could be BIG!",
+		"Hold it... hold it... wait for the run!",
+		"A nibble... the crowd goes quiet...",
+		"Here it comes... don't blink!"
 	],
 	bite: [
-		"Strike!",
-		"Strike! Quick!",
-		"Strike now!",
-		"Strike! He's on!",
-		"Strike! Go, go!"
+		"STRIKE!",
+		"STRIKE! Go, go, go!",
+		"STRIKE! He's on!",
+		"STRIKE! Now, now!",
+		"STRIKE! Hit it!"
 	],
 	biteRare: [
-		"Strike! Ooh, this one's special!",
-		"Strike! It's a good one!",
-		"Strike! Quick, quick!"
+		"STRIKE! This could be BIG!",
+		"STRIKE! It's a trophy!",
+		"STRIKE! Hit it, champ!"
 	],
 	hooked: [
-		"Fish on!",
-		"You've got him!",
-		"Hooked him! Nice!",
-		"He's on the line!",
-		"Got a bite, and got him good!"
+		"He's hooked up! Game on!",
+		"Fish ON! Here we go!",
+		"And we are under way!",
+		"Got him! The battle begins!",
+		"Hook set... and it's ON!"
 	],
 	hookedBig: [
-		"Big fish! Hold on!",
-		"Whoa! He's a big one!",
-		"Hang on tight! This one's huge!"
+		"Oh, that's a BIG one! Hold on tight!",
+		"Look at that rod bend! It's a giant!",
+		"Heavyweight on the line! Hang on!"
 	],
 	fight: [
 		"Steady... steady...",
-		"He's a fighter!",
-		"Ooh, he's got some muscle!",
-		"You're doing great. Keep it smooth.",
-		"He's not coming quietly!",
-		"Nice and calm... you've got this."
+		"He's a fighter, folks!",
+		"The crowd is on its feet!",
+		"What a contest! Neither side giving an inch.",
+		"Cool head... strong arms... lovely work.",
+		"This is why we love this game!"
 	],
 	near: [
-		"Nearly there!",
-		"Almost in the net!",
-		"Here he comes!"
+		"Nearly there... nearly there!",
+		"Bring him home, champ!",
+		"He's in the final straight!"
 	],
 	wait: [
-		"Steady... steady...",
-		"Here, fishy, fishy, fishy...",
-		"Any second now...",
-		"Patience, mate. They're down there.",
-		"Shh... let him come to you."
+		"All quiet on the water... for now.",
+		"The tension... is building.",
+		"Patience, folks. The great ones wait.",
+		"Somewhere down there... a fish is thinking about it.",
+		"Steady... steady..."
+	],
+	fact: [
+		"Fun fact, sports fans...",
+		"From the commentary box...",
+		"Here's one for the record books...",
+		"Did you know, folks?",
+		"And now, a word from the fish file..."
 	]
 };
-/** Jokes that only work for one fish. */
+/** Jokes that only work for one fish, delivered with a perfectly straight face. */
 var PUNS = {
-	"Minnow": ["Small fish, big smile!"],
-	"Perch": ["That one put you on your perch!"],
-	"Sooty Grunter": ["He grunted, but you won!"],
-	"Bream": ["You're bream-ing with talent!", "Dream bream!"],
-	"Catfish": ["That one's the cat's whiskers!", "Purr-fect catch!"],
-	"Barramundi": ["Barra-boom! What a barra!", "That's un-barra-lievable!"],
-	"Mangrove Jack": ["You hit the jack-pot!"],
-	"Sand Whiting": ["Worth the whiting for!", "No more whiting around!"],
-	"Flathead": ["Caught him flat out!", "He fell flat on his face for that one!"],
-	"Giant Queenfish": ["All hail the queen!", "A royal catch!"],
-	"Coral Trout": ["You beauty... no trout about it!", "That one put up a fight, no trout about it!"],
-	"Red Emperor": ["The emperor has met his match!"],
+	"Minnow": ["Small fish... BIG finish!"],
+	"Perch": ["He's been knocked... clean off his perch!"],
+	"Sooty Grunter": ["He grunted... you won!"],
+	"Bream": ["You wouldn't read about it... the BREAM team wins again!", "Is this real... or just a bream?!"],
+	"Catfish": ["Ladies and gentlemen... that is the cat's whiskers!", "A purr-fect ten from the judges!"],
+	"Barramundi": ["Barra... BOOM! What a barra!", "That is... un-barra-LIEVABLE!"],
+	"Mangrove Jack": ["And he's hit... the JACK-pot!"],
+	"Sand Whiting": ["Folks... that was worth the whiting for!", "No more whiting around!"],
+	"Flathead": ["He's caught that one... flat out!", "And the flathead... falls flat!"],
+	"Giant Queenfish": ["All rise... for the QUEEN!", "A royal catch, ladies and gentlemen!"],
+	"Coral Trout": ["A champion performance... no TROUT about it!", "UNBELIEVABLE! And there's no trout about it!"],
+	"Red Emperor": ["The emperor... has met his match!"],
 	"Spanish Mackerel": ["Holy mackerel... it IS a mackerel!"],
-	"Golden Snapper": ["That's a golden moment!", "You struck gold!"],
-	"Giant Trevally": ["A giant win for you!"],
-	"Black Marlin": ["Marlin-ificent!"]
+	"Golden Snapper": ["Going for gold... and he GETS it!", "It's a golden moment, folks!"],
+	"Giant Trevally": ["The giant... has FALLEN! What a win!"],
+	"Black Marlin": ["Magnificent! No... MARLIN-ificent!"]
 };
 // src/audio/helper.ts
 /** The helper voice. One line at a time, always with a caption, and the bite alert always wins. */
@@ -3423,16 +3448,29 @@ var Deck = class {
 };
 var CHEERS = Object.fromEntries(Object.keys(LINES).map((k) => [k, new Deck(LINES[k])]));
 var jokes = /* @__PURE__ */ new Map();
-/** The cheer for a catch: calmer for everyday fish, bigger as they get rarer, sometimes a joke about that very fish. */
-function cheerFor(name, rarity, best, rnd = Math.random) {
-	const legend = rarity === "legendary" || rarity === "mythic", plain = rarity === "common" || rarity === "uncommon";
-	if (best) return plain ? CHEERS.best.next() : `${(legend ? CHEERS.legend : CHEERS.big).next()} ${CHEERS.best.next()}`;
+var moodFor = (rarity) => ({
+	common: "show",
+	uncommon: "show",
+	rare: "big",
+	epic: "huge",
+	legendary: "huge",
+	mythic: "awe"
+})[rarity] ?? "show";
+/** The call for a catch: friendlier for everyday fish, a grand final for the rarest, sometimes a joke about that very fish. */
+function cheerFor(name, rarity, news = "", rnd = Math.random) {
+	const mood = moodFor(rarity), deck = {
+		show: CHEERS.catch,
+		big: CHEERS.big,
+		huge: CHEERS.legend,
+		awe: CHEERS.awe
+	}[mood];
+	if (news) return mood === "show" ? CHEERS[news].next() : `${deck.next()} ${CHEERS[news].next()}`;
 	const own = PUNS[name];
 	if (own && rnd() < .4) {
 		if (!jokes.has(name)) jokes.set(name, new Deck(own));
 		return jokes.get(name).next();
 	}
-	return (legend ? CHEERS.legend : plain ? CHEERS.catch : CHEERS.big).next();
+	return deck.next();
 }
 var ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" "), TENS = "  twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 /** Whole numbers as words, up to 999,999. */
@@ -3452,12 +3490,45 @@ var year = (y) => {
 function spoken(text) {
 	return text.replace(/\.{3,}/g, "…").replace(/▼/g, " down").replace(/▲/g, " up").replace(/◀/g, " left").replace(/▶/g, " right").replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{FE0F}★]/gu, " ").replace(/(\d),(\d{3})\b/g, "$1$2").replace(/\b(in|since|of) (1[5-9]\d\d|20\d\d)\b/g, (_, w, y) => `${w} ${year(y)}`).replace(/(\d)\s*cm\b/g, "$1 centimetres").replace(/(\d)\s*kg\b/g, "$1 kilos").replace(/(\d)\s*m\b/g, "$1 metres").replace(/(\d)\s*km\/h\b/g, "$1 kilometres an hour").replace(/(\d)\s*s\b/g, "$1 seconds").replace(/(\d)-(\d+)\s*g\b/g, "$1 to $2 grams").replace(/(\d)\s*lb\b/g, "$1 pound").replace(/\+\s*(\d)/g, "plus $1").replace(/\bXP\b/g, "experience").replace(/(\d+)\/(\d+)/g, "$1 out of $2").replace(/\s*·\s*/g, ". ").replace(/(\d+)\.(\d+)/g, (_, a, b) => `${inWords(+a)} point ${[...b.replace(/0+$/, "") || "0"].map((d) => ONES[+d]).join(" ")}`).replace(/\d+/g, (d) => inWords(+d)).replace(/\bone (centimetre|kilometre|metre|kilo|second|gram|coin)s\b/g, "one $1").replace(/\b[A-Z]{3,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\.\s*(?=[.!?…])/g, "").replace(/\s+([.,!?…])/g, "$1").replace(/\s+/g, " ").trim();
 }
-/** Breaks a line into breaths. Questions rise, good news lifts, a trailing-off slows down, and no two phrases in a row sit on the same note. */
-function phrases(line, alert = false) {
-	if (alert) return [{
+var VOICE = {
+	calm: [
+		.9,
+		.95,
+		300
+	],
+	show: [
+		.87,
+		.93,
+		480
+	],
+	big: [
+		.84,
+		.9,
+		600
+	],
+	huge: [
+		.81,
+		.87,
+		720
+	],
+	awe: [
+		.8,
+		.8,
+		820
+	],
+	alert: [
+		.92,
+		1.05,
+		0
+	]
+};
+/** Breaks a line into announcer-sized pieces: short, low and unhurried, with the silence before the punchline doing the work. */
+function phrases(line, mood = "calm") {
+	if (mood === "alert") return [{
 		text: line.replace(/…/g, "..."),
-		pitch: 1.15,
-		rate: 1.04,
+		pitch: VOICE.alert[0],
+		rate: VOICE.alert[1],
+		volume: 1,
 		gap: 0
 	}];
 	const out = [];
@@ -3468,17 +3539,22 @@ function phrases(line, alert = false) {
 		if (at === void 0) out.push(t);
 		else out.push(t.slice(0, at + 1), t.slice(at + 1).trim());
 	}
+	let quiet = mood === "awe";
 	return out.map((t, i) => {
-		const end = t.slice(-1), base = 1.08 + (i % 2 ? -.025 : .015);
+		const end = t.slice(-1);
+		if (end === "!") quiet = false;
+		const [low, pace, pause] = VOICE[mood === "awe" && !quiet ? "huge" : mood], up = end === "?" ? .03 : end === "!" && mood !== "calm" ? .01 : 0;
 		return {
 			text: t.replace(/…/g, "..."),
-			pitch: Math.round((base + (end === "?" ? .07 : end === "!" ? .05 : end === "…" ? -.03 : 0)) * 1e3) / 1e3,
-			rate: end === "…" ? .9 : end === "!" ? 1.01 : .97,
-			gap: end === "…" ? 320 : end === "," ? 90 : 190
+			pitch: Math.round((low + (i % 2 ? -.01 : .01) + up) * 1e3) / 1e3,
+			rate: Math.round(pace * (end === "…" ? .95 : 1) * 1e3) / 1e3,
+			volume: quiet ? .6 : 1,
+			gap: end === "…" ? pause : end === "," ? 110 : mood === "calm" ? 190 : 260
 		};
 	});
 }
-/** Scores voices for naturalness: Aussie first, then neural, natural and online voices. */
+var MEN = /\b(lee|william|james|gordon|darren|duncan|ken|neil|tim|daniel|ryan|george|arthur|thomas|oliver|alfie|elliot|ethan|noah|guy|davis|david|mark|aaron|alex|tom|evan|nathan|andrew|brian|christopher|eric|roger|steffan|jacob|tony|jason|mitchell|liam|connor|male|man)\b|x-(aub|aud|rjs|gbb|gbd|tpd|iol|iom)\b/, WOMEN = /\b(karen|catherine|natasha|matilda|annette|carly|elsie|freya|joanne|kim|tina|olivia|samantha|moira|tessa|fiona|serena|kate|sonia|libby|maisie|hazel|susan|zira|jenny|aria|michelle|ana|emma|ava|allison|female|woman)\b|x-(aua|auc)\b/;
+/** Scores voices: natural first, Aussie first, and the deeper the better. */
 function voiceScore(v) {
 	const lang = (v.lang || "").replace("_", "-").toLowerCase(), name = (v.name || "").toLowerCase();
 	if (!lang.startsWith("en")) return -1;
@@ -3498,6 +3574,8 @@ function voiceScore(v) {
 	if (/compact|eloquence|espeak|festival|robot/.test(name)) score -= 80;
 	if (/^(albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|fred|good news|grandma|grandpa|jester|junior|kathy|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox)\b/.test(name)) score -= 80;
 	if (v.localService === false) score += 12;
+	if (WOMEN.test(name)) score -= 12;
+	else if (MEN.test(name)) score += 28;
 	return score;
 }
 /** The device's English voices, most natural first. */
@@ -3551,7 +3629,7 @@ var Helper = class {
 		this.ready = true;
 	}
 	/** `now` is for things the player asked to hear: it replaces whatever is being said. */
-	say(text, level = "info", now = false, show = text) {
+	say(text, level = "info", now = false, show = text, mood = level === "alert" ? "alert" : "calm") {
 		const t = Date.now(), words = spoken(text);
 		if (!words) return;
 		if (!now && level !== "alert" && words === this.recent.text && t - this.recent.at < 4e3) return;
@@ -3562,6 +3640,7 @@ var Helper = class {
 		if (show) this.caption(show, level);
 		if (!this.on || !this.synth || !this.ready) return;
 		const line = {
+			mood,
 			text: words,
 			show,
 			level,
@@ -3595,7 +3674,7 @@ var Helper = class {
 		this.synth?.cancel();
 	}
 	play(line) {
-		const s = this.synth, mine = ++this.token, busy = s.speaking || s.pending, alert = line.level === "alert", parts = phrases(line.text, alert);
+		const s = this.synth, mine = ++this.token, busy = s.speaking || s.pending, alert = line.level === "alert", parts = phrases(line.text, line.mood);
 		clearTimeout(this.timer);
 		this.now = line;
 		if (busy) s.cancel();
@@ -3611,6 +3690,7 @@ var Helper = class {
 			const u = new SpeechSynthesisUtterance(p.text);
 			u.rate = p.rate * (this.slow ? alert ? .9 : .78 : 1);
 			u.pitch = p.pitch;
+			u.volume = p.volume;
 			if (this.voice) u.voice = this.voice;
 			u.lang = this.voice?.lang.replace("_", "-") ?? "en-AU";
 			const done = () => {
@@ -3651,7 +3731,11 @@ var FISH_FACTS = {
 	"Sooty Grunter": ["It is called sooty because it is dark, like chimney soot.", "Sooty grunters eat almost anything... insects, frogs, shrimp, even palm berries!"],
 	"Bream": ["Bream munch on crabs, shellfish and worms.", "Some bream start life as boys, and turn into girls later on."],
 	"Catfish": ["An eel-tailed catfish dad builds a nest out of gravel, and guards the eggs.", "Those whiskers are called barbels, and this catfish has four pairs of them."],
-	"Barramundi": ["Most barramundi start life as boys, and turn into girls when they get big.", "The name barramundi is thought to come from an Aboriginal word for a river fish with large scales."],
+	"Barramundi": [
+		"Most barramundi start life as boys, and turn into girls when they get big.",
+		"The name barramundi is thought to come from an Aboriginal word for a river fish with large scales.",
+		"A barramundi can grow over a metre long. What an athlete!"
+	],
 	"Mangrove Jack": ["Young mangrove jacks grow up in rivers and creeks, then move out to the reefs.", "A mangrove jack can live for up to 39 years."],
 	"Sand Whiting": ["When a sand whiting gets a fright, it can bury itself in the sand.", "Sand whiting use their pointy noses to dig up worms, yabbies and pipis."],
 	"Flathead": ["A flathead lies still under the sand, then ambushes fish that swim past.", "The dusky flathead is the biggest flathead in Australia. It can grow longer than a metre!"],
@@ -3667,6 +3751,17 @@ var FISH_FACTS = {
 	"The Mangrove Ghost": ["The Mangrove Ghost is made up, but it is based on the real mangrove jack.", "This ghost is just pretend, so there is nothing to be scared of."],
 	"Sunset King": ["The Sunset King is a made-up legend, dreamed up for this game.", "This king is pretend, but the giant trevally is a real heavyweight."],
 	"Storm Marlin": ["The Storm Marlin is made up, but black marlin are very real.", "This one is a pretend legend. Real boats head home when a storm rolls in!"]
+};
+/** Said on arrival. The caption shows it too. */
+var WELCOMES = {
+	pond: "Welcome to Sunnyvale Pond, folks... where the dragonflies start life underwater, and every champion starts out small!",
+	river: "Welcome to Ross River, folks... three weirs, one mighty river, and barramundi in the water!",
+	strand: "Welcome to The Strand, folks... Townsville's famous beachfront, where the dugongs cruise Cleveland Bay!",
+	mangrove: "Welcome to the mangroves, folks... thirty-one kinds of them around Hinchinbrook, and a fish behind every root!",
+	headland: "Welcome to the Rocky Headland, folks... where humpback whales swim past every winter!",
+	bay: "Welcome to Island Bay, folks... inspired by Magnetic Island, home of koalas and rock-wallabies!",
+	reef: "Welcome to the Great Barrier Reef, folks... so big, you can see it from SPACE!",
+	offshore: "Welcome to the Offshore Grounds, folks... deep blue water, where the black marlin roam!"
 };
 var PLACE_FACTS = {
 	pond: [
@@ -9342,7 +9437,7 @@ ${Object.entries(RULES).map(([n, r]) => `<div class="entry"><b>${n}</b> · ${r.m
 <ul>${RULE_LINKS.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join("")}</ul>
 <h3>Photo credits</h3><p class="muted">Real fish photos from Wikimedia Commons, made smaller to fit the game.</p>${Object.entries(PHOTOS).map(([n, p]) => `<div class="entry"><b>${n}</b> · ${link(p.page, p.by)} · ${link(p.licenceUrl, p.licence)}</div>`).join("")}`;
 	const box = (k, label) => `<label class="entry"><input type="checkbox" data-set="${k}" ${s.settings[k] ? "checked" : ""}> ${label}</label>`;
-	return box("sound", "Sound effects") + `<label class="entry">Effects volume <input type="range" id="vol95" min="0" max="100" step="5" value="${Math.round(s.settings.volume * 100)}"></label>` + box("ambience", "Background sounds: water, breeze and birds (very quiet)") + box("voice", "Voice help: cheers, reads things aloud and gives hints") + `<label class="entry">Speaking speed <select id="speed95"><option value="normal" ${s.settings.slow ? "" : "selected"}>Normal</option><option value="slow" ${s.settings.slow ? "selected" : ""}>Slow</option></select> <button data-act="voicetest">🔊 Try it</button></label><label class="entry">Helper voice <select id="voice95">${voiceOptions(s.settings.voiceName)}</select><br><span class="muted">Sounds like a robot? Add an English (Australia) enhanced or natural voice in your device settings, then pick it here.</span></label>` + box("assist", "Assisted fishing: hints, longer strike window, drag guard") + box("motion", "Water animation (your device reduced-motion setting also applies)") + `<h3>Test tank</h3><p class="muted">Fight any species. Nothing is recorded or paid.</p><select id="tankFish">${SPECIES.map((x) => `<option ${x.name === "Barramundi" ? "selected" : ""}>${x.name}</option>`).join("")}</select> <select id="tankSize"><option value="average">Average</option><option value="large">Large</option><option value="trophy" selected>Trophy</option></select> ${btn("tank", "", "Hook one")}
+	return box("sound", "Sound effects") + `<label class="entry">Effects volume <input type="range" id="vol95" min="0" max="100" step="5" value="${Math.round(s.settings.volume * 100)}"></label>` + box("ambience", "Background sounds: water, breeze and birds (very quiet)") + box("voice", "Voice help: cheers, reads things aloud and gives hints") + `<label class="entry">Speaking speed <select id="speed95"><option value="normal" ${s.settings.slow ? "" : "selected"}>Normal</option><option value="slow" ${s.settings.slow ? "selected" : ""}>Slow</option></select> <button data-act="voicetest">🔊 Try it</button></label><label class="entry">Helper voice <select id="voice95">${voiceOptions(s.settings.voiceName)}</select><br><span class="muted">Want a deeper, more natural voice? On Android: Settings, search for Text-to-speech, Google, Install voice data, English (Australia), and choose one of the men. On iPhone: Accessibility, Spoken Content, Voices.</span></label>` + box("assist", "Assisted fishing: hints, longer strike window, drag guard") + box("motion", "Water animation (your device reduced-motion setting also applies)") + `<h3>Test tank</h3><p class="muted">Fight any species. Nothing is recorded or paid.</p><select id="tankFish">${SPECIES.map((x) => `<option ${x.name === "Barramundi" ? "selected" : ""}>${x.name}</option>`).join("")}</select> <select id="tankSize"><option value="average">Average</option><option value="large">Large</option><option value="trophy" selected>Trophy</option></select> ${btn("tank", "", "Hook one")}
 <h3>Save</h3><p class="muted">Stored in this browser. Older saves are upgraded and left in place.</p>${btn("reset", "", "Reset game")}`;
 }
 var RESET_CONFIRM = "Tap again to erase all progress";
@@ -9690,7 +9785,7 @@ function startApp(root, game) {
 		if (!greeted) {
 			greeted = true;
 			setTimeout(() => {
-				if (open === "fish" && game.phase === "ready" && !helper.talking) helper.say("Welcome to Fishing 95! Hold the big button, then let go to cast.");
+				if (open === "fish" && game.phase === "ready" && !helper.talking) helper.say("Welcome to Fishing 95! Hold the big button, then let go to cast.", "info", false, void 0, "show");
 			}, 700);
 		}
 	});
@@ -9749,7 +9844,7 @@ function startApp(root, game) {
 		helper.say(line, "result", false, `${c.fish.name}, ${size}.`);
 		waiting = false;
 		news.splice(0).forEach((n) => helper.say(n, "result"));
-		if (know) helper.say(know, "result", false, "");
+		if (know) helper.say(`${CHEERS.fact.next()} ${know}`, "result", false, "", "show");
 		const photo = $("card").querySelector("img.photo");
 		if (photo) {
 			photo.onload = () => $("catchFish").hidden = true;
@@ -9850,24 +9945,25 @@ function startApp(root, game) {
 			const missed = ev.type === "status" && wasPhase === "bite" && game.phase === "ready" && !!text && !text.startsWith("Wound in") || ev.type === "lost";
 			if (ev.type === "landed") {
 				const c = game.lastCatch;
-				cheer = cheerFor(c.fish.name, c.agent.rarity, c.record && !c.firstEver);
-				scene.say(cheer, 2.4);
-				helper.say(cheer, "result", true);
+				cheer = cheerFor(c.fish.name, c.agent.rarity, c.firstEver ? "fresh" : c.record ? "best" : "");
+				scene.say(cheer, 3);
+				helper.say(cheer, "result", true, cheer, moodFor(c.agent.rarity));
 				waiting = true;
 				news = [];
 			} else if (missed) {
 				if (ev.type !== "lost") sound.play("miss");
 				const kind = CHEERS.miss.next(), why = text.replace(/^Lost an? .*?s\. /, "");
 				scene.say(kind, 3);
-				helper.say(`${kind} ${why}`, "result", true);
+				helper.say(`${kind} ${why}`, "result", true, void 0, "show");
 			} else if (text) {
 				scene.say(text, ev.big ? 3 : 1.8);
 				if (ev.type === "strike") {
 					helper.say(shout(), "alert", true, text);
 					cuedBite = game.bite;
-				} else if (ev.type === "hooked") helper.say((ev.big ? CHEERS.hookedBig : CHEERS.hooked).next(), "result", true, text);
+				} else if (ev.type === "hooked") helper.say((ev.big ? CHEERS.hookedBig : CHEERS.hooked).next(), "result", true, text, ev.big ? "big" : "show");
 				else if (ev.type === "boof") helper.say("Wait for it.", "result", true, text);
-				else if (ev.type === "travel") helper.say(`${text} ${fact(PLACE_FACTS, game.loc.id)}`, "result", true);
+				else if (ev.type === "nibble") helper.say(CHEERS.nibble.next(), "result", true, text, "show");
+				else if (ev.type === "travel") helper.say(`${text} ${WELCOMES[game.loc.id] ?? ""}`, "result", true, void 0, "show");
 				else if (waiting) news.push(text);
 				else helper.say(text, [
 					"achievement",
@@ -9911,16 +10007,16 @@ function startApp(root, game) {
 				if (helper.talking || f.canNet) chat.at = f.canNet ? 0 : 1;
 				else {
 					chat.at = 0;
-					helper.say((f.dist < 9 && f.stamina < .4 ? CHEERS.near : CHEERS.fight).next(), "hint");
+					helper.say((f.dist < 9 && f.stamina < .4 ? CHEERS.near : CHEERS.fight).next(), "hint", false, void 0, moodFor(f.base.rarity) === "show" ? "show" : "big");
 				}
 			}
 		} else if (p === "present") {
 			if (chat.wait >= 0 && (chat.wait += dt) > 7 && !helper.talking) {
 				chat.wait = -1;
-				const n = chat.next <= 0 ? fact(PLACE_FACTS, game.loc.id) : Math.random() < .4 ? CHEERS.wait.next() : "";
+				const n = chat.next <= 0 ? `${CHEERS.fact.next()} ${fact(PLACE_FACTS, game.loc.id)}` : Math.random() < .4 ? CHEERS.wait.next() : "";
 				if (n) {
 					if (chat.next <= 0) chat.next = 50;
-					helper.say(n, "hint");
+					helper.say(n, "hint", false, void 0, "show");
 				}
 			}
 		} else chat.wait = 0;

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHEERS, cheerFor, Deck, Helper, inWords, phrases, spoken } from '../src/audio/helper';
+import { CHEERS, cheerFor, Deck, englishVoices, Helper, inWords, moodFor, phrases, spoken } from '../src/audio/helper';
 import { LINES, PUNS } from '../src/audio/lines';
-import { FISH_FACTS, PLACE_FACTS } from '../src/data/facts';
+import { FISH_FACTS, PLACE_FACTS, WELCOMES } from '../src/data/facts';
 import { SPECIES } from '../src/data/fish';
 import { LOCATIONS } from '../src/data/locations';
 
@@ -40,20 +40,26 @@ describe('helper voice', () => {
   it('goes through every cheer before repeating', () => { const d = new Deck(['a', 'b', 'c']); const run = Array.from({ length: 30 }, () => d.next()); for (let i = 0; i < 30; i += 3) expect(new Set(run.slice(i, i + 3)).size).toBe(3); for (let i = 1; i < 30; i++) expect(run[i]).not.toBe(run[i - 1]); expect(CHEERS.miss.next()).toBeTruthy(); });
   it('says shorthand as words', () => { expect(spoken('JUMPING! DROP THE ROD ▼')).toBe('Jumping! Drop The Rod down'); expect(spoken('🪙 62 cm, 1.4 kg. +40 coins')).toBe('sixty-two centimetres, one point four kilos. plus forty coins'); });
   it('says numbers as words', () => { expect(inWords(0)).toBe('zero'); expect(inWords(115)).toBe('one hundred and fifteen'); expect(inWords(25000)).toBe('twenty-five thousand'); expect(spoken('2 kg')).toBe('two kilos'); expect(spoken('1 kg, 1.04 kg')).toBe('one kilo, one point zero four kilos'); expect(spoken('It opened in 1999. More than 1,600 fish.')).toBe('It opened in nineteen ninety-nine. More than one thousand six hundred fish.'); expect(spoken('20 lb braid')).toBe('twenty pound braid'); });
-  it('breathes: short phrases, a pause between each, and never the same note twice running', () => {
-    const p = phrases(spoken('Steady... steady... Is that a barra? Yes! It is a big one, and it is swimming straight for the snags, so hold on tight.'));
-    expect(p.map((x) => x.text)).toEqual(['Steady...', 'steady...', 'Is that a barra?', 'Yes!', 'It is a big one, and it is swimming straight for the snags,', 'so hold on tight.']);
-    for (let i = 1; i < p.length; i++) expect(p[i]!.pitch).not.toBe(p[i - 1]!.pitch); expect(p[2]!.pitch).toBeGreaterThan(p[5]!.pitch); expect(p[3]!.pitch).toBeGreaterThan(p[5]!.pitch); expect(p[0]!.gap).toBeGreaterThan(p[3]!.gap); for (const x of p) { expect(x.pitch).toBeGreaterThanOrEqual(1.02); expect(x.pitch).toBeLessThanOrEqual(1.18); }
+  it('talks like an announcer: low, unhurried, with a long silence before the punchline', () => {
+    const p = phrases(spoken('And the catch of the day goes to... YOU!'), 'show'); expect(p.map((x) => x.text)).toEqual(['And the catch of the day goes to...', 'You!']); expect(p[0]!.gap).toBeGreaterThan(400);
+    for (const m of ['show', 'big', 'huge'] as const) for (const x of phrases('One thing... another thing! And a last thing. Really?', m)) { expect(x.pitch, m).toBeGreaterThanOrEqual(.8); expect(x.pitch, m).toBeLessThanOrEqual(.92); expect(x.rate, m).toBeLessThanOrEqual(.95); }
+    const at = (m: 'calm' | 'show' | 'big' | 'huge') => phrases('What a fish!', m)[0]!; expect(at('show').pitch).toBeGreaterThan(at('big').pitch); expect(at('big').pitch).toBeGreaterThan(at('huge').pitch); expect(at('show').rate).toBeGreaterThan(at('huge').rate); expect(phrases('That costs ten coins.', 'calm')[0]!.pitch).toBeGreaterThan(at('show').pitch - .02);
+  });
+  it('hushes for the Leviathan, then explodes', () => { const p = phrases("Shh… nobody move… IT'S HERE! What a monster!", 'awe'); expect(p.map((x) => x.volume)).toEqual([.6, .6, 1, 1]); expect(p[0]!.rate).toBeLessThan(p[2]!.rate); expect(moodFor('mythic')).toBe('awe'); expect(moodFor('legendary')).toBe('huge'); expect(moodFor('common')).toBe('show'); });
+  it('prefers a deep, natural Aussie man, but keeps the accent over a plain foreigner', () => {
+    const best = (list: [string, string][]) => { v.getVoices = () => list.map(([name, lang]) => ({ name, lang })); return englishVoices()[0]!.name; };
+    expect(best([['Karen', 'en-AU'], ['Lee', 'en-AU'], ['Daniel', 'en-GB']])).toBe('Lee'); expect(best([['Microsoft Natasha Online (Natural)', 'en-AU'], ['Microsoft William Online (Natural)', 'en-AU'], ['Microsoft James', 'en-AU']])).toContain('William');
+    expect(best([['Karen', 'en-AU'], ['Samantha', 'en-US'], ['Fred', 'en-US']])).toBe('Karen'); expect(best([['eSpeak English male', 'en-AU'], ['Karen', 'en-AU']])).toBe('Karen'); expect(best([['English Australia', 'en_AU'], ['English United States', 'en_US']])).toBe('English Australia');
   });
   it('speaks a long line phrase by phrase, and the bite alert still cuts in mid-line', () => { h.say('One. Two. Three.', 'result', true); vi.advanceTimersByTime(1500); h.say('Strike!', 'alert', true); vi.advanceTimersByTime(9000); expect(v.said).toEqual(['One.', 'Two.', 'Strike!']); expect(v.overlaps).toBe(0); });
   it('cuts in during the pause between phrases too', () => { h.say('One... Two.', 'result', true); vi.advanceTimersByTime(1100); expect(v.speaking).toBe(false); h.say('Strike!', 'alert', true); vi.advanceTimersByTime(9000); expect(v.said).toEqual(['One...', 'Strike!']); expect(h.talking).toBe(false); });
   it('has enough lines, and saves the big energy for rare fish', () => {
-    expect(LINES.catch.length).toBeGreaterThanOrEqual(10); for (const k of ['big', 'legend', 'miss', 'bite', 'hooked', 'fight', 'wait'] as const) expect(LINES[k].length).toBeGreaterThanOrEqual(5); for (const l of [...LINES.bite, ...LINES.biteRare]) expect(l).toMatch(/^Strike/);
-    for (const [k, l] of [['catch', LINES.catch], ['big', LINES.big], ['legend', LINES.legend], ['best', LINES.best]] as const) for (const x of l) expect(x, k).toMatch(/!$/); for (const l of Object.values(PUNS)) for (const x of l) expect(x).toMatch(/!$/);
-    const always = () => .99; expect(LINES.catch).toContain(cheerFor('Bream', 'common', false, always)); expect(LINES.big).toContain(cheerFor('Coral Trout', 'rare', false, always)); expect(LINES.legend).toContain(cheerFor('Black Marlin', 'legendary', false, always)); expect(PUNS['Barramundi']).toContain(cheerFor('Barramundi', 'uncommon', false, () => 0));
+    expect(LINES.catch.length).toBeGreaterThanOrEqual(10); for (const k of ['big', 'legend', 'miss', 'nibble', 'bite', 'hooked', 'fight', 'wait', 'fact'] as const) expect(LINES[k].length).toBeGreaterThanOrEqual(5); for (const l of [...LINES.bite, ...LINES.biteRare]) expect(l).toMatch(/^STRIKE/);
+    for (const [k, l] of [['catch', LINES.catch], ['big', LINES.big], ['legend', LINES.legend], ['best', LINES.best], ['fresh', LINES.fresh], ['awe', LINES.awe]] as const) for (const x of l) expect(x, k).toMatch(/[!?]$/); for (const l of Object.values(PUNS)) for (const x of l) expect(x).toMatch(/[!?]$/);
+    const always = () => .99; expect(LINES.catch).toContain(cheerFor('Bream', 'common', '', always)); expect(LINES.big).toContain(cheerFor('Coral Trout', 'rare', '', always)); expect(LINES.legend).toContain(cheerFor('Black Marlin', 'legendary', '', always)); expect(LINES.awe).toContain(cheerFor('Pond Leviathan', 'mythic', '', always)); expect(LINES.fresh).toContain(cheerFor('Bream', 'common', 'fresh')); expect(LINES.best).toContain(cheerFor('Bream', 'common', 'best')); expect(PUNS['Barramundi']).toContain(cheerFor('Barramundi', 'uncommon', '', () => 0));
   });
   it('has two facts for every fish and three for every place, and admits what is made up', () => {
-    for (const s of SPECIES) { const f = FISH_FACTS[s.name]!; expect(new Set(f).size, s.name).toBe(2); if (s.fictional) for (const x of f) expect(x, s.name).toMatch(/made up|made-up|pretend/); for (const x of f) { expect(x.length).toBeLessThan(110); expect(spoken(x)).not.toMatch(/\d/); } }
-    for (const l of LOCATIONS) { expect(new Set(PLACE_FACTS[l.id]).size, l.id).toBe(3); for (const x of PLACE_FACTS[l.id]!) expect(x.length).toBeLessThan(90); }
+    for (const s of SPECIES) { const f = FISH_FACTS[s.name]!; expect(new Set(f).size, s.name).toBeGreaterThanOrEqual(2); if (s.fictional) for (const x of f) expect(x, s.name).toMatch(/made up|made-up|pretend/); for (const x of f) { expect(x.length).toBeLessThan(110); expect(spoken(x)).not.toMatch(/\d/); } }
+    for (const l of LOCATIONS) { expect(new Set(PLACE_FACTS[l.id]).size, l.id).toBe(3); for (const x of PLACE_FACTS[l.id]!) expect(x.length).toBeLessThan(90); expect(WELCOMES[l.id]).toMatch(/^Welcome to/); }
   });
 });
