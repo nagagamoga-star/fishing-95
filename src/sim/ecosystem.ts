@@ -9,13 +9,15 @@ export interface Personality { fire: number; grit: number; cunning: number; flas
 export interface Agent {
   id: number; alive: boolean; sp: Species; kg: number; p: Personality;
   x: number; d: number; vx: number; vd: number; home: number;
-  mind: Mind; mindT: number; hunger: number; fear: number; interest: number;
+  mind: Mind; mindT: number; hunger: number; fear: number; interest: number; stay: number;
 }
 export interface Lure { x: number; d: number; tech: Technique; action: number; speed: number; vis: number; skill: number }
 export type EcoEvent = { type: 'boil'; x: number; d: number } | { type: 'strike'; agent: Agent } | { type: 'left'; name: string };
 
 export const FAR = 90;
 export const POOL = 56;
+/** Seconds a fish stays before moving on. Without this, fish the player cannot tempt slowly fill the spot. */
+const STAY = [150, 480] as const;
 const CELL = 10;
 
 export function makePersonality(rng: Rng): Personality {
@@ -59,7 +61,7 @@ export class Ecosystem {
     const cover = this.loc.structures[Math.floor(this.rng() * this.loc.structures.length)]!;
     const home = this.rng() < .5 ? clamp(cover.dist + (this.rng() - .5) * 14, 4, FAR - 2) : 6 + this.rng() * (FAR - 10);
     return Object.assign(a, { id: this.nextId++, alive: true, sp, kg: rollSize(sp, this.rng), p: makePersonality(this.rng), home,
-      x: home, d: clamp(sp.depth + (this.rng() - .5) * .25, .02, .98), vx: 0, vd: 0, mind: 'roam' as Mind, mindT: this.rng() * 4, hunger: this.rng(), fear: 0, interest: 0 });
+      x: home, d: clamp(sp.depth + (this.rng() - .5) * .25, .02, .98), vx: 0, vd: 0, mind: 'roam' as Mind, mindT: this.rng() * 4, hunger: this.rng(), fear: 0, interest: 0, stay: STAY[0] + this.rng() * (STAY[1] - STAY[0]) });
   }
 
   /** Add a particular fish (legends, events, tests). */
@@ -101,6 +103,8 @@ export class Ecosystem {
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i]!;
       if (!a.alive) { a.mindT -= dt; if (a.mindT <= 0) this.spawn(a, env); continue; }
+      a.stay -= dt;
+      if (a.stay <= 0 && a.interest < .25 && !(lure && Math.abs(a.x - lure.x) < 12)) { a.alive = false; a.mindT = 2 + this.rng() * 6; continue; }
       /* level of detail: distant fish update at quarter rate */
       const far = Math.abs(a.x - focus) > 30;
       if (far && (this.tick + i) % 4 !== 0) continue;

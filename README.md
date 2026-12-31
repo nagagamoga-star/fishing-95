@@ -23,6 +23,11 @@ stops if the two do not match.
 
 Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
+## Version 3.2.1
+
+- Fixed: a spot could run out of fish if you stayed there with one technique. Fish now
+  come and go, so a long session stays as lively as a fresh one.
+
 ## Version 3.2
 
 - **Real fish photos:** caught fish show a real photo of the species on the
