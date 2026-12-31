@@ -76,3 +76,7 @@ Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
 - **v2.0 line:** more effects and a 3D version (the 3.x realistic scene
   came first).
+
+## 3D test version (branch `3d-island-bay`)
+
+Island Bay drawn in real 3D with Three.js, playing on the same rules as the main game. `npm run build:3d` writes it to `dist3d/` as separate files. It keeps its own save (`fishing95-bay-3d-test`) and does not touch the single-file game. Code: `src/bay.html`, `src/bay.ts`, `src/render3d/`.

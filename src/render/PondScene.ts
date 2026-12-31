@@ -502,6 +502,8 @@ export class PondScene {
     const lines: string[] = []; let cur = ''; for (const w of this.banner.split(' ')) { const n = cur ? cur + ' ' + w : w; if (g.measureText(n).width > W - 46 && cur) { lines.push(cur); cur = w; } else cur = n; } lines.push(cur);
     const bw = Math.max(...lines.map((l) => g.measureText(l).width)) + 16, bh = lines.length * 17 + 10, y = H - 12 - bh; g.fillStyle = '#000080'; g.fillRect((W - bw) / 2, y, bw, bh); g.fillStyle = '#fff'; lines.forEach((l, i) => g.fillText(l, W / 2, y + 14 + i * 17));
   }
+  /** Keeps the catch card moving when another scene is on show. */
+  tickCard(dt: number): void { if (this.card) this.drawCard(dt); }
   /** Catch card portrait: the fish, still wet. */
   private drawCard(dt: number): void {
     const k = this.card!; if (!k.c.isConnected && k.t > 0) { this.card = null; return; }

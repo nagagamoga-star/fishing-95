@@ -8496,6 +8496,10 @@ var PondScene = class {
 		g.fillStyle = "#fff";
 		lines.forEach((l, i) => g.fillText(l, W / 2, y + 14 + i * 17));
 	}
+	/** Keeps the catch card moving when another scene is on show. */
+	tickCard(dt) {
+		if (this.card) this.drawCard(dt);
+	}
 	/** Catch card portrait: the fish, still wet. */
 	drawCard(dt) {
 		const k = this.card;
@@ -8653,7 +8657,7 @@ var RIGS = [
 		HOOKS
 	]
 ];
-function startApp(root, game) {
+function startApp(root, game, parts = {}) {
 	const sound = new Sound(), helper = new Helper();
 	let idle = 0, hinted = false, greeted = false, cuedBite = null, wasPhase = "";
 	let open = "fish", knotStart = 0, lastPhase = "", lastSave = 0, lastHud = 0;
@@ -8682,7 +8686,7 @@ function startApp(root, game) {
 <footer class="taskbar"><button id="start"><b>🪟 Start</b></button><button id="task" class="pressed">🎣 Fishing</button><span class="tray"><span id="coins"></span> · <span id="clock"></span></span></footer>`;
 	const reducedQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 	const still = () => !game.save.settings.motion || !!reducedQuery?.matches;
-	const scene = new PondScene($("stage"), () => game, still);
+	const scene = parts.scene ? parts.scene($("stage"), () => game, still) : new PondScene($("stage"), () => game, still);
 	const fillRigs = () => RIGS.forEach(([key, , table]) => {
 		const el = root.querySelector(`[data-rig="${key}"]`);
 		el.innerHTML = Object.entries(table).map(([k, v]) => `<option value="${k}" ${(v.level ?? 1) > game.level ? "disabled" : ""}>${v.name}${(v.level ?? 1) > game.level ? ` (level ${v.level})` : ""}</option>`).join("");
@@ -8690,7 +8694,7 @@ function startApp(root, game) {
 	});
 	const save = () => {
 		game.save.lastSeen = Date.now();
-		writeSave(game.save);
+		(parts.write ?? writeSave)(game.save);
 	};
 	helper.caption = (text) => {
 		if (open === "fish") $("status").textContent = text;

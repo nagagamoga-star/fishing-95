@@ -259,3 +259,5 @@ export function thumb(sp: Species, locked: boolean): HTMLCanvasElement {
   else { backdrop(g, 360, 192, 0, auraOf(sp)); g.drawImage(src, 0, 0, 360, 192); }
   thumbs.set(key, L.c); return L.c;
 }
+/** For 3D bodies: outline of the body in sprite pixels. */
+export function bodyOf(sp: Species): { snout: number; tail: number; top: (t: number) => number; bot: (t: number) => number; H: number } { const k = LOOK[sp.name] ?? barra, snout = sp.mark === 'bill' ? 716 : 806, len = snout - PED, H = k.d * len; return { snout, tail: PED, top: (t) => MID - sample(k.top, t) * H * .53, bot: (t) => MID + sample(k.bot, t) * H * .53, H }; }

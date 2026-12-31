@@ -9,10 +9,13 @@
     "test": "vitest run",
     "build": "tsc && vite build && node scripts/single.mjs",
     "preview": "vite preview --outDir ../dist",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build:3d": "tsc && vite build --config vite.3d.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
+    "@types/three": "^0.188.0",
+    "three": "^0.188.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2"
