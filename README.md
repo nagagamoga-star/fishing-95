@@ -23,6 +23,20 @@ stops if the two do not match.
 
 Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
+## Version 3.3
+
+- **A livelier helper voice:** a cheerful Aussie fishing mate. Lines are spoken a phrase at a
+  time with real pauses, questions rise, good news lifts, and numbers are said as words.
+  Better automatic voice choice; your own pick in Settings still wins.
+- **Puns and facts:** more cheers, with fish jokes, bigger for rarer fish. A true fact comes
+  with every new species and about one catch in three, and each place has facts of its own.
+  Sources: [docs/FACTS.md](docs/FACTS.md).
+- **Sound bites:** casts and splashes that grow with distance, a deeper bite alert for rare
+  fish, a strike thunk, drag clicks that speed up with the pull, fanfares by rarity, coins,
+  records, shop, unlock and travel sounds. All synthesised; still no audio files.
+- **Settings:** effects volume, and very quiet background water, breeze and birds that suit
+  each place, with their own switch.
+
 ## Version 3.2.1
 
 - Fixed: a spot could run out of fish if you stayed there with one technique. Fish now

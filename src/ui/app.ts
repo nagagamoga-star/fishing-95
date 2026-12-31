@@ -1,10 +1,11 @@
 /** The Windows 95 shell around the game, plus input. Holds no game state of its own. */
-import { Game } from '../sim/game';
+import { Game, type GameEvent } from '../sim/game';
 import { HOOKS, LEADERS, LINES, REELS, RODS, SIZES, TECH, type Rig } from '../data/tackle';
 import { freshSave } from '../persist/schema';
 import { writeSave } from '../persist/store';
 import { Sound } from '../audio/sound';
-import { CHEERS, Helper } from '../audio/helper';
+import { CHEERS, cheerFor, Deck, Helper } from '../audio/helper';
+import { FISH_FACTS, PLACE_FACTS } from '../data/facts';
 import { species } from '../data/fish';
 import { photoOf } from '../data/photos';
 import { thumb } from '../render/portrait';
@@ -20,6 +21,10 @@ const RIGS: [keyof Rig, string, Record<string, { name: string; level?: number }>
 
 export function startApp(root: HTMLElement, game: Game): void {
   const sound = new Sound(), helper = new Helper();
+  /* facts come round like the cheers: all of them before any repeat */
+  const decks = new Map<string, Deck>(), fact = (book: Record<string, readonly string[]>, key: string) => { let d = decks.get(key); if (!d) { if (!book[key]) return ''; decks.set(key, d = new Deck(book[key]!)); } return d.next(); };
+  /** What a coin or unlock event should sound like: only the button that caused it knows. */
+  let coinCue = 'knot', payout = 0, shown = -1, chat = { fight: null as unknown, at: 0, wait: 0, next: 0 };
   let idle = 0, hinted = false, greeted = false, cuedBite: unknown = null, wasPhase = '';
   let open: AppId = 'fish', knotStart = 0, lastPhase = '', lastSave = 0, lastHud = 0;
   root.innerHTML = `
@@ -76,6 +81,7 @@ export function startApp(root: HTMLElement, game: Game): void {
     map: () => 'Map. Tap a place to hear about it.', shop: () => `Tackle shop. You have ${game.save.coins} coins. Tap something to hear about it.`,
     journal: () => { const n = Object.keys(game.save.caught).length; return `Journal. ${n ? `You have found ${n} kind${n > 1 ? 's' : ''} of fish.` : 'Catch a fish to start your collection.'}`; }, career: () => `Career. You are level ${game.level}.`, guide: () => 'Fishing guide.', settings: () => 'Settings.' };
   const showApp = (id: AppId, fresh = false) => {
+    if (fresh) sound.play(id === 'journal' ? 'page' : 'click');
     if (fresh || id === 'fish') { helper.stop(); $('appCaption').hidden = true; }
     idle = 0; open = id; game.controls.wind = false;
     $('appWin').hidden = id === 'fish';
@@ -103,6 +109,7 @@ export function startApp(root: HTMLElement, game: Game): void {
   };
   root.addEventListener('input', (e) => {
     const t = e.target as HTMLInputElement;
+    if (t.id === 'vol95') { game.save.settings.volume = sound.volume = +t.value / 100; return; }
     if (t.id === 'angle') game.controls.angle = +t.value; else if (t.id === 'aim') game.controls.aim = +t.value / 100;
     else if (t.id === 'speed') game.controls.speed = +t.value / 100; else if (t.id === 'drag') game.controls.drag = +t.value;
   });
@@ -111,7 +118,8 @@ export function startApp(root: HTMLElement, game: Game): void {
     if (t.dataset.rig) { const k = t.dataset.rig as keyof Rig; game.setRig(k, t.value as never); fillRigs(); save(); const now = game.save.rig[k] as string, row = RIGS.find((r) => r[0] === k)!; helper.say(`${row[1]}: ${row[2][now]!.name}.${k === 'tech' ? ' ' + TECH[game.save.rig.tech].help : ''}`, 'info', true); }
     if (t.dataset.set) { game.save.settings[t.dataset.set as 'sound'] = t.checked; save();
       if (t.dataset.set === 'voice') { helper.on = t.checked; if (t.checked) helper.say('Voice help is on.', 'result', true); else { helper.stop(); helper.caption('Voice help is off.', 'info'); } }
-      else helper.say(`${{ sound: 'Sound', assist: 'Assisted fishing', motion: 'Water animation' }[t.dataset.set as 'sound']} ${t.checked ? 'on' : 'off'}.`, 'info', true); }
+      else helper.say(`${{ sound: 'Sound', ambience: 'Background sounds', assist: 'Assisted fishing', motion: 'Water animation' }[t.dataset.set as 'sound']} ${t.checked ? 'on' : 'off'}.`, 'info', true); }
+    if (t.id === 'vol95') { sound.volume = game.save.settings.volume; sound.play('splash', { dist: 30 }); save(); }
     if (t.id === 'voice95') { game.save.settings.voiceName = t.value; helper.setVoice(t.value); save(); helper.say("G'day! This is my new voice. How do I sound?", 'result', true); }
     if (t.id === 'speed95') { game.save.settings.slow = helper.slow = t.value === 'slow'; save(); helper.say(helper.slow ? 'I will talk slowly.' : 'I will talk at normal speed.', 'result', true); }
   });
@@ -119,17 +127,21 @@ export function startApp(root: HTMLElement, game: Game): void {
     const b = (e.target as HTMLElement).closest('button');
     const read = (e.target as HTMLElement).closest<HTMLElement>('[data-say]');
     if (b?.dataset.hear !== undefined && read) return hear(read);
+    /* a button you cannot afford is switched off, so the tap lands on its card: give it a dull thunk, then the card still reads itself aloud */
+    if (!b) { const off = [...(read?.querySelectorAll<HTMLButtonElement>('button:disabled') ?? [])].find((x) => { const q = x.getBoundingClientRect(); return e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom; }); if (off?.dataset.act && off.textContent !== 'Owned') sound.play('nope'); }
     if (!b) { const line = open === 'guide' && !(e.target as HTMLElement).closest('a') ? (e.target as HTMLElement).closest('li,p,.entry')?.textContent : ''; if (read) hear(read); else if (line) helper.say(line, 'result', true); return; }
     if (b.dataset.app) return showApp(b.dataset.app as AppId, true);
-    if (b.dataset.rod) { game.controls.rod = b.dataset.rod as RodPos; return; }
+    if (b.dataset.rod) { sound.play('click'); game.controls.rod = b.dataset.rod as RodPos; return; }
     const act = b.dataset.act, arg = b.dataset.arg ?? '';
+    /* buttons with a sound of their own stay out of this */
+    if (!['cast', 'wind', 'reel', 'strike', 'twitch', 'knot'].includes(b.id) && !['keep', 'release', 'travel', 'unlock', 'buy', 'vessel'].includes(act ?? '')) sound.play('click');
     if (!act) return;
     if (act === 'voicetest') { helper.say('G\'day! I am your fishing helper.', 'result', true); return; }
-    if (act === 'keep' || act === 'release') { helper.stop(); game.settle(act === 'keep'); save(); return; }
+    if (act === 'keep' || act === 'release') { const before = game.save.coins; helper.stop(); game.settle(act === 'keep'); payout = game.save.coins - before; if (payout) coinCue = 'coins'; else sound.play('click'); save(); return; }
     if (act === 'travel' && game.travel(arg)) { save(); return showApp('fish'); }
-    if (act === 'unlock') game.unlock(arg);
-    if (act === 'buy') game.buyUpgrade(arg as never);
-    if (act === 'vessel') game.buyVessel(arg as Vessel);
+    if (act === 'unlock') { if (game.unlock(arg)) coinCue = 'gate'; else sound.play('nope'); }
+    if (act === 'buy') { const ok = game.buyUpgrade(arg as never); sound.play(ok ? 'buy' : 'nope'); if (ok) coinCue = 'buy'; }
+    if (act === 'vessel') sound.play(game.buyVessel(arg as Vessel) ? 'buy' : 'nope');
     if (act === 'tourney') { game.startTournament(); return showApp('fish'); }
     if (act === 'tank') { const n = $<HTMLSelectElement>('tankFish').value, c = $<HTMLSelectElement>('tankSize').value as 'trophy'; showApp('fish'); game.reset(); game.hookTank(n, c); return; }
     if (act === 'reset' && b.textContent !== RESET_CONFIRM) { b.textContent = RESET_CONFIRM; helper.say(RESET_CONFIRM + '.', 'result', true); return; }
@@ -158,13 +170,15 @@ export function startApp(root: HTMLElement, game: Game): void {
     const c = game.lastCatch!;
     const metre = c.fish.name === 'Barramundi' && c.fish.cm >= 100;
     const shot = photoOf(c.fish.name);
+    /* a new species always comes with a fact; after that, about one catch in three */
+    const know = c.firstEver || Math.random() < 1 / 3 ? fact(FISH_FACTS, c.fish.name) : '';
     $('card').innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? '🏆 METRE BARRA' : c.firstEver ? '✨ New species' : '🎉 Landed'}</span></div><div class="body"><div class="cheer">${cheer}</div>${shot ? `<img class="photo" src="${shot.src}" alt="Photo of a ${shot.of}"><div class="credit">Photo${shot.standIn ? ` of a real ${shot.of}` : ''}: ${shot.by}, ${shot.licence}</div>` : ''}<canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
 <b class="name">${c.fish.name}</b><div class="size">${c.fish.cm} cm · ${c.fish.kg < 1 ? c.fish.kg.toFixed(2) : c.fish.kg.toFixed(1)} kg${c.tank ? '' : ` · 🪙 ${c.verdict.keep ? c.value : Math.round(c.value * .8)}`}</div><div class="muted">${c.fish.label} · ${c.secs}s · ${c.jumps} jumps · ${c.runs} runs · peak ${c.peak.toFixed(1)} kg${c.record ? ' · ⭐ personal best' : ''}</div>
-<p>${c.tank ? 'Test tank: not recorded.' : c.verdict.why}</p>${c.tank ? '<button data-act="release">OK</button>' : `<div class="row">${c.verdict.keep ? `<button data-act="keep">Keep · ${c.value}</button>` : ''}<button data-act="release">Release · ${Math.round(c.value * .8)} + XP</button></div>`}</div></div>`;
+<p>${c.tank ? 'Test tank: not recorded.' : c.verdict.why}</p>${know ? `<p class="fact">💡 ${know}</p>` : ''}${c.tank ? '<button data-act="release">OK</button>' : `<div class="row">${c.verdict.keep ? `<button data-act="keep">Keep · ${c.value}</button>` : ''}<button data-act="release">Release · ${Math.round(c.value * .8)} + XP</button></div>`}</div></div>`;
     const size = `${c.fish.cm} cm`, pay = Math.round(c.value * .8), line = `You caught ${/^The /.test(c.fish.name) ? '' : /^[AEIOU]/.test(c.fish.name) ? 'an ' : 'a '}${c.fish.name}! ${size} long. ${c.tank ? '' : c.verdict.keep ? `Keep it for ${c.value} coins, or let it go for ${pay} coins.` : `${c.verdict.why} You get ${pay} coins.`}`;
     const again = document.createElement('button'); again.textContent = '🔊'; again.setAttribute('aria-label', 'Hear it again'); again.dataset.hear = ''; again.id = 'hearCatch';
     const box = $('card').querySelector<HTMLElement>('.catch')!; box.dataset.say = line; box.querySelector('.titlebar')!.append(again);
-    helper.say(line, 'result', false, `${c.fish.name}, ${size}.`); waiting = false; news.splice(0).forEach((n) => helper.say(n, 'result'));
+    helper.say(line, 'result', false, `${c.fish.name}, ${size}.`); waiting = false; news.splice(0).forEach((n) => helper.say(n, 'result')); if (know) helper.say(know, 'result', false, '');
     const photo = $('card').querySelector<HTMLImageElement>('img.photo');
     if (photo) { photo.onload = () => ($('catchFish').hidden = true); photo.onerror = () => { photo.nextElementSibling?.remove(); photo.remove(); }; }
     scene.showCard($<HTMLCanvasElement>('catchFish'), c.fish.name);
@@ -175,7 +189,9 @@ export function startApp(root: HTMLElement, game: Game): void {
     const h = `${String(Math.floor(e.hour)).padStart(2, '0')}:${String(Math.floor((e.hour % 1) * 60)).padStart(2, '0')}`;
     $('title').textContent = `🎣 Pond.exe — ${game.loc.name}`;
     $('env').innerHTML = `<span>🕒 ${h}</span><span>${{ clear: '☀️', cloudy: '⛅', overcast: '☁️', rain: '🌧️', storm: '⛈️' }[e.weather]} ${e.wind.speed} km/h</span><span>🌊 ${game.loc.water === 'tidal' ? (e.flow > .2 ? 'rising' : e.flow < -.2 ? 'falling' : 'slack') : 'fresh'} ${e.temp}°</span><span title="${moonName(e.moon)}">🌙 ${moonName(e.moon)}</span><span>${game.event ? '⚡ ' + game.event.name : game.tournament ? `🏁 ${Math.ceil(game.tournament.left)}s ${game.tournament.score}cm` : game.conditions()}</span>`;
-    $('coins').textContent = `🪙 ${game.save.coins}`; $('clock').textContent = `Lv ${game.level}`;
+    /* pay-outs count up with the coin sound; anything else changes at once */
+    const purse = game.save.coins; if (shown < 0 || purse <= shown || purse - shown > payout || !payout) { shown = purse; payout = 0; } else { const left = purse - shown; shown = left < 1 ? purse : Math.min(purse, shown + Math.max(1, Math.ceil(left * .3))); }
+    $('coins').textContent = `🪙 ${shown}`; $('clock').textContent = `Lv ${game.level}`;
     $('castRow').hidden = !(p === 'ready' || p === 'charging'); $('workRow').hidden = !(p === 'present' || p === 'bite'); $('fightRow').hidden = p !== 'fight';
     $('prep').hidden = p !== 'ready' && p !== 'charging';
     $('cast').textContent = p === 'charging' ? 'RELEASE!' : '🎣 HOLD TO CAST';
@@ -192,24 +208,41 @@ export function startApp(root: HTMLElement, game: Game): void {
   };
 
   const SHOUT: Record<string, string> = { 'fight:jump': 'JUMPING! DROP THE ROD ▼', 'fight:run': 'Running! Let the drag work.', 'fight:shake': 'Head shakes. Keep it tight.', 'fight:charge': 'Swimming at you. Wind!', 'fight:snagged': 'In the snags! Stop winding, ease the drag.', 'fight:free': 'It swam out!', 'fight:surge': 'Surge!' };
+  /** One game event, one sound. */
+  const noise = (ev: GameEvent, early: boolean) => {
+    const t = ev.type, dist = game.landing?.dist, c = game.lastCatch;
+    if (t === 'cast' || t === 'splash') sound.play(t, { dist });
+    else if (t === 'strike') { if (!early) sound.play('bite', { rarity: game.bite?.agent.sp.rarity }); } /* struck at the same instant: the thunk is enough */
+    else if (t === 'nibble' || t === 'boof' || t === 'boil' || t === 'twitch' || t === 'level') sound.play(t);
+    else if (t === 'hooked') sound.play('hooked', { big: ev.big });
+    else if (t === 'lost') sound.play('miss');
+    else if (t === 'landed' && c) { sound.play('catch', { rarity: c.agent.rarity }); if (c.record) sound.play('record'); }
+    else if (t === 'coin') { if (coinCue === 'buy') sound.play('level'); else if (coinCue === 'coins') sound.play('coins', { coins: payout }); else sound.play('knot'); coinCue = 'knot'; }
+    else if (t === 'unlock') { sound.play(coinCue === 'gate' ? 'unlock' : 'level'); coinCue = 'knot'; }
+    else if (t === 'travel') sound.play('travel');
+    else if (t === 'achievement') sound.play('goal');
+    else if (t.startsWith('fight:')) { const k = { jump: 'jump', surge: 'surge', run: 'run', shake: 'shake', snagged: 'snag' }[t.slice(6)]; if (k) sound.play(k); }
+  };
   const handle = () => {
     /* the cheer comes before any level or badge news from the same catch */
-    for (const ev of game.drain().sort((a, b) => +(b.type === 'landed') - +(a.type === 'landed'))) {
-      sound.event(ev.type, ev.big); scene.effect(ev.type);
+    const evs = game.drain().sort((a, b) => +(b.type === 'landed') - +(a.type === 'landed')), early = evs.some((e) => e.type === 'hooked');
+    for (const ev of evs) {
+      noise(ev, early); scene.effect(ev.type);
       const text = ev.type === 'fight:structure' ? `Heading for cover! Pull ${game.fight && game.fight.side > 0 ? '◀' : '▶'}` : SHOUT[ev.type] ?? ev.text;
       const missed = (ev.type === 'status' && wasPhase === 'bite' && game.phase === 'ready' && !!text && !text.startsWith('Wound in')) || ev.type === 'lost';
       if (ev.type === 'landed') {
-        const c = game.lastCatch!, grand = !['common', 'uncommon'].includes(c.agent.rarity), best = c.record && !c.firstEver;
-        cheer = (best ? CHEERS.best : grand ? CHEERS.big : CHEERS.catch).next(); if (best && grand) cheer = `${CHEERS.big.next()} ${cheer}`;
+        const c = game.lastCatch!; cheer = cheerFor(c.fish.name, c.agent.rarity, c.record && !c.firstEver);
         scene.say(cheer, 2.4); helper.say(cheer, 'result', true); waiting = true; news = [];
       } else if (missed) {
         /* kind words first, then what happened */
+        if (ev.type !== 'lost') sound.play('miss');
         const kind = CHEERS.miss.next(), why = text!.replace(/^Lost an? .*?s\. /, ''); scene.say(kind, 3); helper.say(`${kind} ${why}`, 'result', true);
       } else if (text) {
         scene.say(text, ev.big ? 3 : 1.8);
-        if (ev.type === 'strike') { helper.say('Strike!', 'alert', true, text); cuedBite = game.bite; }
-        else if (ev.type === 'hooked') helper.say(ev.big ? 'Big fish! Hold on!' : 'Fish on!', 'result', true, text);
+        if (ev.type === 'strike') { helper.say(shout(), 'alert', true, text); cuedBite = game.bite; }
+        else if (ev.type === 'hooked') helper.say((ev.big ? CHEERS.hookedBig : CHEERS.hooked).next(), 'result', true, text);
         else if (ev.type === 'boof') helper.say('Wait for it.', 'result', true, text);
+        else if (ev.type === 'travel') helper.say(`${text} ${fact(PLACE_FACTS, game.loc.id)}`, 'result', true);
         else if (waiting) news.push(text); /* the fish comes first, then levels and badges */
         else helper.say(text, ['achievement', 'level', 'unlock', 'nibble'].includes(ev.type) ? 'result' : 'info', ev.type === 'nibble');
       }
@@ -223,20 +256,32 @@ export function startApp(root: HTMLElement, game: Game): void {
     }
   };
 
+  const shout = () => (['common', 'uncommon'].includes(game.bite?.agent.sp.rarity ?? 'common') ? CHEERS.bite : CHEERS.biteRare).next();
+  /** Company while you wait or fight. It only ever speaks into silence, and anything else cuts it off. */
+  const chatter = (dt: number) => {
+    const f = game.fight, p = game.phase; chat.next -= dt;
+    if (p === 'fight' && f) {
+      if (chat.fight !== f) { chat.fight = f; chat.at = 5 + Math.random() * 6; }
+      if (chat.at > 0 && (chat.at -= dt) <= 0) { if (helper.talking || f.canNet) chat.at = f.canNet ? 0 : 1; else { chat.at = 0; helper.say((f.dist < 9 && f.stamina < .4 ? CHEERS.near : CHEERS.fight).next(), 'hint'); } }
+    } else if (p === 'present') {
+      /* one thing at most per cast, and a fact about the place no more than once in 50 seconds */
+      if (chat.wait >= 0 && (chat.wait += dt) > 7 && !helper.talking) { chat.wait = -1; const n = chat.next <= 0 ? fact(PLACE_FACTS, game.loc.id) : Math.random() < .4 ? CHEERS.wait.next() : ''; if (n) { if (chat.next <= 0) chat.next = 50; helper.say(n, 'hint'); } }
+    } else chat.wait = 0;
+  };
   let last = performance.now(), raf = 0;
   const loop = (now: number) => {
     const dt = Math.min(.25, (now - last) / 1000); last = now;
-    sound.enabled = game.save.settings.sound; helper.on = game.save.settings.voice; helper.slow = !!game.save.settings.slow; helper.setVoice(game.save.settings.voiceName ?? '');
+    sound.enabled = game.save.settings.sound; sound.ambience = game.save.settings.ambience; sound.volume = game.save.settings.volume; helper.on = game.save.settings.voice; helper.slow = !!game.save.settings.slow; helper.setVoice(game.save.settings.voiceName ?? '');
     $('status').setAttribute('aria-live', helper.on ? 'off' : 'polite');
     /* the world pauses while another window is on top */
     if (open === 'fish') game.update(dt);
-    handle(); sound.frame(game, dt);
+    handle(); if (open === 'fish') chatter(dt); sound.frame(game, dt);
     if (open === 'fish') scene.frame(dt);
     if (knotStart) $('knotMark').style.left = 50 + 48 * Math.sin((now - knotStart) / 250) + '%';
     const left = game.strikeLeft(), hit = $('strike');
     hit.classList.toggle('live', left !== null);
     /* a surface take has its own pause, so it gets its cue when a strike will hold */
-    if (left !== null && game.bite && cuedBite !== game.bite) { cuedBite = game.bite; helper.say('Strike!', 'alert', true, 'STRIKE NOW!'); scene.say('STRIKE NOW!'); }
+    if (left !== null && game.bite && cuedBite !== game.bite) { cuedBite = game.bite; sound.play('bite', { rarity: game.bite.agent.sp.rarity }); helper.say(shout(), 'alert', true, 'STRIKE NOW!'); scene.say('STRIKE NOW!'); }
     /* one gentle nudge each time the player has been still for 20 seconds */
     if (game.phase !== 'ready') { idle = 0; hinted = false; }
     else if (open === 'fish' && !hinted && !helper.talking && (idle += dt) > 20) { hinted = true; helper.say('Hold the big button to cast!', 'hint'); scene.say('Hold the big button to cast!', 4); }
@@ -246,6 +291,7 @@ export function startApp(root: HTMLElement, game: Game): void {
     if (!document.hidden) raf = requestAnimationFrame(loop);
   };
   /* nothing runs while the tab is hidden */
-  document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (document.hidden) helper.stop(); else { last = performance.now(); raf = requestAnimationFrame(loop); } });
+  document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); sound.sleep(document.hidden); if (document.hidden) helper.stop(); else { last = performance.now(); raf = requestAnimationFrame(loop); } });
+  if (location.hash === '#debug') (window as unknown as { sound: Sound }).sound = sound;
   fillRigs(); raf = requestAnimationFrame(loop);
 }

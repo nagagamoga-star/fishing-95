@@ -37,6 +37,7 @@ button.wide { width:100%; }
 .catch .size { font-size:17px; }
 .catch .row { justify-content:center; } .catch .row button { flex:1; font-weight:bold; min-height:48px; }
 .catch p { margin-top:4px; }
+.catch .fact { font-size:13px; padding:4px 6px; background:#ffffe1; border:1px solid #808080; }
 /* read-aloud: tap a card, or its speaker */
 [data-say] { cursor:pointer; }
 .card [disabled] { pointer-events:none; }

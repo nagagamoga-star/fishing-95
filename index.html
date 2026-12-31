@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fishing 95 V3.2.1</title>
+<title>Fishing 95 V3.3</title>
 <link rel="icon" href="data:,">
   <style>
 /* Design tokens: see docs/DESIGN.md */
@@ -45,6 +45,7 @@ button.wide { width:100%; }
 .catch .size { font-size:17px; }
 .catch .row { justify-content:center; } .catch .row button { flex:1; font-weight:bold; min-height:48px; }
 .catch p { margin-top:4px; }
+.catch .fact { font-size:13px; padding:4px 6px; background:#ffffe1; border:1px solid #808080; }
 /* read-aloud: tap a card, or its speaker */
 [data-say] { cursor:pointer; }
 .card [disabled] { pointer-events:none; }
@@ -194,7 +195,7 @@ var REELS = {
 		level: 2
 	}
 };
-var LINES = {
+var LINES$1 = {
 	l10: {
 		name: "10 lb braid",
 		kg: 4.5,
@@ -329,6 +330,8 @@ function freshSave(now) {
 		},
 		settings: {
 			sound: true,
+			ambience: true,
+			volume: .8,
 			voice: true,
 			assist: false,
 			motion: true
@@ -708,9 +711,12 @@ function migrate(raw, now) {
 		pond: true,
 		...isObj(raw.unlocked) ? raw.unlocked : {}
 	};
+	const set = isObj(raw.settings) ? raw.settings : {};
 	out.settings = {
 		...f.settings,
-		...isObj(raw.settings) ? raw.settings : {}
+		ambience: set.sound !== false,
+		...set,
+		volume: typeof set.volume === "number" && set.volume >= 0 && set.volume <= 1 ? set.volume : f.settings.volume
 	};
 	out.rig = {
 		...f.rig,
@@ -1845,7 +1851,7 @@ var Ecosystem = class {
 };
 // src/sim/casting.ts
 function cast(rig, power, angle, aim, wind, skill, rng) {
-	const rod = RODS[rig.rod], line = LINES[rig.line], w = lureWeight(rig);
+	const rod = RODS[rig.rod], line = LINES$1[rig.line], w = lureWeight(rig);
 	const match = w < rod.lo ? clamp(w / rod.lo, .45, 1) : w > rod.hi ? clamp(rod.hi / w, .5, 1) : 1;
 	const arc = Math.max(0, Math.sin(2 * (angle + 4) * Math.PI / 180)) ** .8;
 	const heft = clamp(.62 + .12 * Math.log(w / 5 + 1), .6, 1.05);
@@ -1929,8 +1935,8 @@ var hooked = (name, kg, p) => ({
 function newFight(o, rng) {
 	const f = o.fish, b = species(f.name), rel = f.kg / b.typ, k = o.rig.knot;
 	const weak = [
-		["line", LINES[o.rig.line].kg],
-		["knot", LINES[o.rig.line].kg * k],
+		["line", LINES$1[o.rig.line].kg],
+		["knot", LINES$1[o.rig.line].kg * k],
 		["leader knot", LEADERS[o.rig.leader].kg * k],
 		["hook", HOOKS[o.rig.hook].kg]
 	].sort((x, y) => x[1] - y[1])[0];
@@ -2049,7 +2055,7 @@ function stepFight(s, input, dt) {
 	if (input.reel && !s.slipping) v -= 1.7 * reel.speed * clamp(1.15 - pull / Math.max(drag, .01), .1, 1) * (beh === "jump" ? .3 : 1);
 	if (s.inSnag) v = 0;
 	s.dist = Math.max(1.5, s.dist + v * dt);
-	if (s.dist > LINES[o.rig.line].cap) return lose(s, "Spooled. The fish took every metre of line. Use heavier drag or more line.");
+	if (s.dist > LINES$1[o.rig.line].cap) return lose(s, "Spooled. The fish took every metre of line. Use heavier drag or more line.");
 	let pressure = clamp(tension / Math.max(s.basePull, .01), 0, 1.6);
 	let angle = up ? 1.2 : opposite ? 1.4 : low ? .5 : input.rod === "left" || input.rod === "right" ? .75 : 1;
 	if (pressure > .2) s.stamina -= dt * pressure * angle * rod.power / s.stamMax;
@@ -2270,7 +2276,7 @@ var Game = class {
 		const need = {
 			rod: RODS,
 			reel: REELS,
-			line: LINES,
+			line: LINES$1,
 			leader: LEADERS,
 			hook: HOOKS
 		}[key]?.[value]?.level ?? 1;
@@ -2444,7 +2450,7 @@ var Game = class {
 				weather: this.env.weather,
 				tide: Math.round(this.env.tide * 100) / 100,
 				tech: s.rig.tech,
-				rig: `${RODS[s.rig.rod].name}, ${LINES[s.rig.line].name}`,
+				rig: `${RODS[s.rig.rod].name}, ${LINES$1[s.rig.line].name}`,
 				kept: false,
 				assist: s.settings.assist,
 				temper: fish.label
@@ -2525,7 +2531,7 @@ var Game = class {
 				tech: rig.tech,
 				action: this.lure.act * (1 + s.levels.bait * .25),
 				speed: this.lure.speed,
-				vis: LINES[rig.line].vis + LEADERS[rig.leader].vis,
+				vis: LINES$1[rig.line].vis + LEADERS[rig.leader].vis,
 				skill: s.skills.lure
 			};
 		} else if (this.phase === "bite" && this.bite) this.stepBite(dt);
@@ -2639,133 +2645,759 @@ var Game = class {
 	}
 };
 // src/audio/sound.ts
+/** How each place sounds: lapping, running water and surf, 0 to 1, and whether birds call by day. */
+var PLACES = {
+	pond: {
+		lap: .8,
+		flow: 0,
+		surf: 0,
+		birds: true
+	},
+	river: {
+		lap: .3,
+		flow: 1,
+		surf: 0,
+		birds: true
+	},
+	strand: {
+		lap: .15,
+		flow: 0,
+		surf: 1,
+		birds: true
+	},
+	mangrove: {
+		lap: .7,
+		flow: .3,
+		surf: 0,
+		birds: true
+	},
+	headland: {
+		lap: .1,
+		flow: 0,
+		surf: 1.3,
+		birds: true
+	},
+	bay: {
+		lap: .8,
+		flow: 0,
+		surf: .4,
+		birds: true
+	},
+	reef: {
+		lap: .5,
+		flow: 0,
+		surf: .7,
+		birds: false
+	},
+	offshore: {
+		lap: .4,
+		flow: 0,
+		surf: .8,
+		birds: false
+	}
+};
 var Sound = class {
 	ctx = null;
-	master;
+	fx;
+	air;
+	hiss;
+	tick;
 	beds = null;
+	wander = {
+		lap: {
+			now: .5,
+			to: .5,
+			left: 0
+		},
+		flow: {
+			now: .8,
+			to: .8,
+			left: 0
+		},
+		surf: {
+			now: .3,
+			to: .3,
+			left: 0
+		},
+		wind: {
+			now: .5,
+			to: .5,
+			left: 0
+		},
+		rain: {
+			now: 1,
+			to: 1,
+			left: 0
+		}
+	};
 	clickAt = 0;
-	birdAt = 2;
+	birdAt = 12;
 	beatAt = 0;
+	free = 0;
+	lastJingle = {
+		name: "",
+		at: -9
+	};
+	vol = -1;
+	airOn = -1;
 	enabled = true;
+	ambience = true;
+	volume = .8;
+	/** Names of the sounds played, newest last, for testing. */
+	played = [];
+	/** Browsers only allow sound after a tap, so nothing exists until then. */
 	unlock() {
 		if (!this.ctx) {
 			const AC = window.AudioContext ?? window.webkitAudioContext;
 			if (!AC) return;
-			const ctx = new AC();
-			this.ctx = ctx;
-			this.master = ctx.createGain();
-			this.master.connect(ctx.destination);
-			const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0);
+			try {
+				const s = navigator.audioSession;
+				if (s) s.type = "ambient";
+			} catch {}
+			this.attach(new AC());
+		}
+		this.wake();
+	}
+	wake() {
+		const c = this.ctx;
+		if (c && c.state !== "running" && c.state !== "closed") c.resume?.().catch?.(() => {});
+	}
+	/** Quiet while the tab is hidden. */
+	sleep(hidden) {
+		const c = this.ctx;
+		if (!c) return;
+		if (hidden) c.suspend().catch(() => {});
+		else this.wake();
+	}
+	attach(ctx) {
+		this.ctx = ctx;
+		const limit = ctx.createDynamicsCompressor();
+		limit.threshold.value = -10;
+		limit.knee.value = 8;
+		limit.ratio.value = 12;
+		limit.attack.value = .003;
+		limit.release.value = .16;
+		limit.connect(ctx.destination);
+		this.fx = ctx.createGain();
+		this.fx.gain.value = this.enabled ? this.volume : 0;
+		this.fx.connect(limit);
+		this.air = ctx.createGain();
+		this.air.gain.value = 0;
+		this.air.connect(limit);
+		const noise = (secs, soft) => {
+			const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * secs), ctx.sampleRate), d = b.getChannelData(0);
 			let last = 0;
 			for (let i = 0; i < d.length; i++) {
-				last = last * .6 + (Math.random() * 2 - 1) * .4;
+				last = last * soft + (Math.random() * 2 - 1) * (1 - soft);
 				d[i] = last;
 			}
-			const bed = (type, freq) => {
-				const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-				src.buffer = buf;
-				src.loop = true;
-				f.type = type;
-				f.frequency.value = freq;
-				g.gain.value = 0;
-				src.connect(f).connect(g).connect(this.master);
-				src.start();
-				return g;
-			};
-			this.beds = {
-				water: bed("lowpass", 420),
-				wind: bed("bandpass", 700),
-				rain: bed("highpass", 2500)
-			};
+			const n = Math.floor(ctx.sampleRate * .05);
+			for (let i = 0; i < n; i++) d[d.length - n + i] = d[d.length - n + i] * (1 - i / n) + d[i] * (i / n);
+			return b;
+		};
+		this.hiss = noise(1.7, 0);
+		this.tick = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .012), ctx.sampleRate);
+		{
+			const d = this.tick.getChannelData(0);
+			for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
 		}
-		if (this.ctx.state === "suspended") this.ctx.resume();
+		const long = [noise(9.7, .55), noise(13.3, .8)], bed = (b, type, freq, q, side) => {
+			const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+			src.buffer = long[b];
+			src.loop = true;
+			f.type = type;
+			f.frequency.value = freq;
+			f.Q.value = q;
+			g.gain.value = 0;
+			let end = src.connect(f).connect(g);
+			if (ctx.createStereoPanner) {
+				const p = ctx.createStereoPanner();
+				p.pan.value = side;
+				end = end.connect(p);
+			}
+			end.connect(this.air);
+			src.start(0, Math.random() * 9);
+			return g;
+		};
+		this.beds = {
+			lap: bed(1, "lowpass", 480, .5, -.25),
+			flow: bed(0, "bandpass", 820, .5, .2),
+			surf: bed(1, "lowpass", 900, .3, .1),
+			wind: bed(0, "bandpass", 520, .7, .3),
+			rain: bed(0, "highpass", 2600, .3, 0)
+		};
 	}
-	tone(freq, dur, type = "sine", vol = .12, delay = 0, to) {
-		if (!this.ctx || !this.enabled) return;
+	get live() {
+		return !!this.ctx && this.enabled && this.volume > 0;
+	}
+	tone(freq, dur, type = "sine", vol = .12, delay = 0, to, out = this.fx, rise = .004) {
+		if (!this.ctx) return;
 		const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
 		o.type = type;
 		o.frequency.setValueAtTime(freq, t);
 		if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
-		g.gain.setValueAtTime(vol, t);
-		g.gain.exponentialRampToValueAtTime(.001, t + dur);
-		o.connect(g).connect(this.master);
+		g.gain.setValueAtTime(1e-4, t);
+		g.gain.exponentialRampToValueAtTime(vol, t + rise);
+		g.gain.exponentialRampToValueAtTime(vol * .012, t + dur);
+		g.gain.linearRampToValueAtTime(0, t + dur + .02);
+		o.connect(g).connect(out);
 		o.start(t);
-		o.stop(t + dur + .02);
+		o.stop(t + dur + .03);
 	}
-	noise(dur, from, to, vol) {
-		if (!this.ctx || !this.enabled) return;
-		const c = this.ctx, t = c.currentTime, buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = buf.getChannelData(0);
-		for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-		const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-		s.buffer = buf;
-		f.type = "lowpass";
+	noise(dur, from, to, vol, delay = 0, type = "lowpass", rise = .006, q = .7, out = this.fx) {
+		if (!this.ctx) return;
+		const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+		s.buffer = this.hiss;
+		s.loop = true;
+		f.type = type;
+		f.Q.value = q;
 		f.frequency.setValueAtTime(from, t);
 		f.frequency.exponentialRampToValueAtTime(to, t + dur);
-		g.gain.value = vol;
-		s.connect(f).connect(g).connect(this.master);
-		s.start();
+		g.gain.setValueAtTime(1e-4, t);
+		g.gain.exponentialRampToValueAtTime(vol, t + Math.min(rise, dur * .8));
+		g.gain.exponentialRampToValueAtTime(vol * .02, t + dur);
+		g.gain.linearRampToValueAtTime(0, t + dur + .02);
+		s.connect(f).connect(g).connect(out);
+		s.start(t, Math.random());
+		s.stop(t + dur + .03);
 	}
-	event(type, big) {
-		if (type === "cast") this.noise(.4, 500, 2400, .18);
-		else if (type === "splash" || type === "fight:jump" || type === "fight:surge") this.noise(type === "fight:jump" ? .55 : .3, 1400, 250, .3);
-		else if (type === "boil") this.noise(.2, 900, 300, .1);
-		else if (type === "boof") {
-			this.tone(120, .18, "sine", .4, 0, 60);
-			this.noise(.35, 1600, 300, .3);
-		} else if (type === "strike") {
-			this.tone(880, .09, "square");
-			this.tone(1318, .14, "square", .12, .1);
-		} else if (type === "twitch") this.tone(500, .05, "square", .05);
-		else if (type === "coin") {
-			this.tone(1568, .09);
-			this.tone(2093, .2, "sine", .12, .08);
-		} else if (type === "lost") this.tone(300, .4, "triangle", .15, 0, 120);
-		else if (type === "landed" || type === "achievement" || type === "level" || type === "unlock") (big ? [
-			523,
-			659,
-			784,
-			1047,
-			1319
-		] : [
+	click(vol, pitch = 1, delay = 0) {
+		if (!this.ctx) return;
+		const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+		s.buffer = this.tick;
+		s.playbackRate.value = pitch;
+		f.type = "bandpass";
+		f.frequency.value = 2600 * pitch;
+		f.Q.value = 1.4;
+		g.gain.value = vol * 3.2;
+		s.connect(f).connect(g).connect(this.fx);
+		s.start(this.ctx.currentTime + delay);
+	}
+	/** A soft brassy note: bright saw through a closing filter, with a plain octave under it. */
+	horn(freq, dur, vol, delay) {
+		if (!this.ctx) return;
+		const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+		o.type = "sawtooth";
+		o.frequency.value = freq;
+		f.type = "lowpass";
+		f.frequency.setValueAtTime(freq * 5, t);
+		f.frequency.exponentialRampToValueAtTime(freq * 1.8, t + dur);
+		g.gain.setValueAtTime(1e-4, t);
+		g.gain.exponentialRampToValueAtTime(vol, t + .02);
+		g.gain.setTargetAtTime(1e-4, t + dur * .6, dur * .16);
+		o.connect(f).connect(g).connect(this.fx);
+		o.start(t);
+		o.stop(t + dur * 1.5);
+		this.tone(freq, dur, "triangle", vol * .8, delay);
+	}
+	shimmer(delay, secs, n, vol = .035) {
+		const notes = [
+			2093,
+			2349,
+			2637,
+			3136,
+			3520,
+			4186
+		];
+		for (let i = 0; i < n; i++) this.tone(notes[Math.floor(Math.random() * 6)], .32, "sine", vol * (.5 + Math.random() * .5), delay + i / n * secs);
+	}
+	/** A wooden or stretched-line creak: fast little slips, sliding in pitch. */
+	creak(delay, vol, low = 1) {
+		for (let i = 0; i < 9; i++) this.tone((210 + i * 16 + Math.random() * 30) * low, .035, "sawtooth", vol * (.5 + .5 * Math.sin(i / 8 * Math.PI)), delay + i * .024 + Math.random() * .006);
+	}
+	/** Voices swelling on "ah": three formants over a detuned chord. */
+	choir(delay, secs, vol) {
+		if (!this.ctx) return;
+		const c = this.ctx, t = c.currentTime + delay, g = c.createGain();
+		g.gain.setValueAtTime(1e-4, t);
+		g.gain.linearRampToValueAtTime(vol, t + secs * .45);
+		g.gain.linearRampToValueAtTime(1e-4, t + secs);
+		const fs = [
+			[
+				700,
+				6,
+				1
+			],
+			[
+				1150,
+				8,
+				.5
+			],
+			[
+				2600,
+				9,
+				.18
+			]
+		].map(([f, q, a]) => {
+			const b = c.createBiquadFilter(), k = c.createGain();
+			b.type = "bandpass";
+			b.frequency.value = f;
+			b.Q.value = q;
+			k.gain.value = a;
+			b.connect(k).connect(g);
+			return b;
+		});
+		g.connect(this.fx);
+		for (const n of [
+			130.8,
+			196,
+			261.6,
+			311.1,
+			392
+		]) for (const d of [-7, 6]) {
+			const o = c.createOscillator();
+			o.type = "sawtooth";
+			o.frequency.value = n;
+			o.detune.value = d + Math.random() * 3;
+			for (const b of fs) o.connect(b);
+			o.start(t);
+			o.stop(t + secs + .05);
+		}
+	}
+	/** Tunes take turns. Returns how long to wait, or null when the queue is already long or the same tune just played. */
+	turn(name, secs) {
+		const now = this.ctx.currentTime;
+		if (this.lastJingle.name === name && now - this.lastJingle.at < .4) return null;
+		const wait = Math.max(0, this.free - now);
+		if (wait > 4) return null;
+		this.lastJingle = {
+			name,
+			at: now
+		};
+		this.free = now + wait + secs;
+		return wait;
+	}
+	play(name, c = {}) {
+		if (!this.live) return;
+		const heavy = !!c.rarity && c.rarity !== "common" && c.rarity !== "uncommon", note = () => {
+			this.played.push(name);
+			if (this.played.length > 400) this.played.shift();
+		};
+		switch (name) {
+			case "cast": {
+				const k = clamp((c.dist ?? 25) / 55, .15, 1.2);
+				this.noise(.22 + k * .34, 420, 1700 + k * 1700, .2 + k * .4, 0, "bandpass", .1 + k * .1, .9);
+				this.tone(900 + k * 300, .3 + k * .5, "sawtooth", .012 + k * .012, .12, 2600 + k * 900, this.fx, .08);
+				for (let i = 0; i < 5 + k * 12; i++) this.click(.05, 1.3, .14 + i * (.022 + i * .0012));
+				break;
+			}
+			case "splash": {
+				const k = clamp(((c.dist ?? 25) - 8) / 42, 0, 1.1);
+				if (k < .18) {
+					this.tone(420, .11, "sine", .2, 0, 1150);
+					this.noise(.07, 3e3, 1200, .05);
+				} else {
+					this.noise(.22 + k * .36, 3400, 380, .2 + k * .42);
+					this.tone(150, .16, "sine", .1 + k * .16, 0, 62);
+				}
+				this.drops(.12 + k * .2, 3 + Math.round(k * 5), .05);
+				break;
+			}
+			case "bite":
+				if (heavy) {
+					this.tone(98, .5, "sine", .34, 0, 58);
+					for (const [f, d] of [
+						[392, 0],
+						[294, .13],
+						[392, .3],
+						[294, .43]
+					]) {
+						this.tone(f, .15, "square", .085, d);
+						this.tone(f / 2, .17, "sawtooth", .07, d);
+					}
+				} else for (const [f, d] of [
+					[880, 0],
+					[1318, .1],
+					[880, .24],
+					[1318, .34]
+				]) this.tone(f, .11, "square", .075, d);
+				for (let i = 0; i < 12; i++) this.click(heavy ? .16 : .12, heavy ? .7 : 1.1, .06 + i * .034);
+				break;
+			case "nibble":
+				this.click(.12, .8);
+				this.click(.1, .9, .09);
+				break;
+			case "boof":
+				this.tone(120, .2, "sine", .4, 0, 52);
+				this.noise(.36, 1700, 280, .3);
+				this.drops(.2, 4, .05);
+				break;
+			case "hooked":
+				this.tone(170, .2, "sine", .6, 0, 55);
+				this.tone(95, .24, "triangle", .3, 0, 50);
+				this.noise(.07, 1800, 420, .5);
+				this.creak(.12, .075);
+				if (c.big) this.tone(62, .5, "sine", .3, .1, 44);
+				break;
+			case "miss":
+				this.tone(660, .34, "sine", .1, 0, 470, this.fx, .03);
+				this.tone(470, .5, "sine", .1, .3, 262, this.fx, .03);
+				this.tone(330, .2, "triangle", .035, .72, 262, this.fx, .03);
+				break;
+			case "jump":
+				this.noise(.42, 3200, 480, .4);
+				this.drops(.22, 7, .06);
+				this.noise(.5, 1900, 240, .32, 1.05);
+				this.tone(110, .2, "sine", .2, 1.05, 52);
+				break;
+			case "surge":
+				this.creak(0, .075, .72);
+				this.noise(.34, 1700, 320, .3, .05);
+				break;
+			case "run":
+				this.noise(.32, 1300, 320, .2);
+				break;
+			case "shake":
+				for (let i = 0; i < 3; i++) this.noise(.1, 1700, 500, .2, i * .11);
+				break;
+			case "snag":
+				this.tone(120, .16, "triangle", .2, 0, 82);
+				this.creak(.05, .05, .6);
+				break;
+			case "boil":
+				this.noise(.24, 1100, 340, .16);
+				break;
+			case "twitch":
+				this.click(.13, 1.5);
+				this.tone(520, .05, "triangle", .035, 0, 720);
+				break;
+			case "catch":
+				this.free = 0;
+				this.fanfare(c.rarity ?? "common");
+				break;
+			case "record": {
+				const w = this.turn(name, 1.15);
+				if (w === null) return;
+				this.shimmer(w, .7, 14, .05);
+				for (const [f, d] of [
+					[784, .1],
+					[988, .2],
+					[1175, .3],
+					[1568, .42]
+				]) {
+					this.tone(f, .4, "triangle", .12, w + d);
+					this.tone(f * 2.01, .3, "sine", .04, w + d);
+				}
+				this.noise(.7, 5200, 9e3, .035, w + .3, "highpass", .3);
+				break;
+			}
+			case "coins": {
+				const n = Math.round(clamp(6 + Math.sqrt(c.coins ?? 20) * .75, 7, 18));
+				for (let i = 0; i < n; i++) {
+					const f = 1400 + i * 46 + Math.random() * 260;
+					this.tone(f, .09, "sine", .075, i * .045);
+					this.tone(f * 1.49, .13, "sine", .035, i * .045 + .008);
+				}
+				this.tone(2093, .32, "sine", .08, n * .045 + .02);
+				this.free = Math.max(this.free, this.ctx.currentTime + n * .045 + .25);
+				break;
+			}
+			case "buy":
+				this.click(.3, .55);
+				this.noise(.07, 3200, 1500, .14, .02, "highpass");
+				this.tone(1319, .12, "square", .045, .09);
+				this.tone(2637, .5, "sine", .11, .11);
+				this.tone(3951, .4, "sine", .05, .11);
+				this.free = Math.max(this.free, this.ctx.currentTime + .45);
+				break;
+			case "nope":
+				this.tone(125, .15, "sine", .5, 0, 62);
+				this.noise(.05, 900, 300, .3);
+				this.tone(138, .15, "square", .07, .1);
+				this.tone(131, .19, "square", .07, .28);
+				break;
+			case "level": {
+				const w = this.turn(name, .95);
+				if (w === null) return;
+				[
+					523,
+					659,
+					784,
+					1047,
+					1319
+				].forEach((f, i) => this.tone(f, .24, "triangle", .13, w + i * .085));
+				this.horn(1047, .42, .05, w + .43);
+				this.horn(784, .42, .04, w + .43);
+				break;
+			}
+			case "goal": {
+				const w = this.turn(name, .75);
+				if (w === null) return;
+				[
+					784,
+					988,
+					1175,
+					1568
+				].forEach((f, i) => this.tone(f, .22, "triangle", .12, w + i * .1));
+				break;
+			}
+			case "unlock": {
+				const w = this.turn(name, 2.3);
+				if (w === null) return;
+				this.noise(1.15, 95, 190, .5, w, "lowpass", .5);
+				this.tone(46, 1.1, "sawtooth", .09, w, 62, this.fx, .4);
+				this.creak(w + .25, .06, .5);
+				this.creak(w + .62, .06, .58);
+				this.tone(90, .25, "sine", .3, w + 1.12, 48);
+				[
+					392,
+					523,
+					659,
+					784
+				].forEach((f, i) => this.horn(f, i === 3 ? .8 : .2, .085, w + 1.2 + i * .13));
+				break;
+			}
+			case "travel":
+				this.noise(1.7, 300, 1500, .22, 0, "lowpass", .8);
+				this.drops(.7, 5, .035, .8);
+				break;
+			case "knot":
+				this.creak(0, .045, 1.8);
+				this.click(.16, .9, .2);
+				break;
+			case "page":
+				this.noise(.17, 2300, 5200, .17, 0, "bandpass", .07, .8);
+				this.noise(.1, 4800, 2400, .12, .15, "bandpass", .02, .8);
+				break;
+			case "click":
+				this.click(.11, .75);
+				this.tone(1050, .025, "sine", .022);
+				break;
+			default: return;
+		}
+		note();
+	}
+	drops(delay, n, vol, spread = .45) {
+		for (let i = 0; i < n; i++) {
+			const f = 700 + Math.random() * 1300;
+			this.tone(f, .06, "sine", vol * (.4 + Math.random() * .6), delay + Math.random() * spread, f * 1.7);
+		}
+	}
+	fanfare(r) {
+		const run = (notes, gap, vol, last) => notes.forEach((f, i) => {
+			this.tone(f, i === notes.length - 1 ? last : .24, "triangle", vol, i * gap);
+			this.tone(f * 2, .12, "sine", vol * .22, i * gap);
+		});
+		let secs = .6;
+		if (r === "common" || r === "uncommon") run([
 			523,
 			659,
 			784
-		]).forEach((n, i) => this.tone(n, .25, "triangle", .14, i * .11));
+		], .11, .15, .4);
+		else if (r === "rare") {
+			run([
+				523,
+				659,
+				784,
+				1047,
+				1319
+			], .1, .15, .6);
+			this.horn(523, .5, .05, .4);
+			this.horn(784, .5, .04, .4);
+			secs = 1.05;
+		} else {
+			const deep = r === "mythic", at = deep ? .55 : 0;
+			if (deep) {
+				this.tone(72, 1.5, "sine", .5, 0, 27);
+				this.tone(41, 1.7, "triangle", .3, .02, 31);
+				this.noise(.9, 420, 60, .4);
+				this.choir(.15, 3.1, .3);
+			}
+			[
+				[392, 0],
+				[392, .13],
+				[392, .24],
+				[523, .37],
+				[659, .55],
+				[784, .73]
+			].forEach(([f, d]) => this.horn(f, .17, .1, at + d));
+			for (const f of [
+				523,
+				659,
+				784,
+				1047
+			]) this.horn(f, 1.15, .06, at + .92);
+			this.tone(131, 1.2, "triangle", .16, at + .92);
+			this.noise(.9, 7e3, 3500, .05, at + .92, "highpass", .01);
+			this.shimmer(at + .95, 1.1, 18);
+			secs = at + 2;
+		}
+		this.free = this.ctx.currentTime + secs;
 	}
-	/** Layered ambience plus reel, drag, birds, insects and the big-fish heartbeat. */
+	/** The quiet bed under everything, plus reel, drag and the big-fish heartbeat. */
 	frame(g, dt) {
 		if (!this.ctx || !this.beds) return;
-		const e = g.env, now = this.ctx.currentTime, on = this.enabled ? 1 : 0;
-		const set = (n, v) => n.gain.setTargetAtTime(v * on, now, .5);
-		set(this.beds.water, .05 + Math.abs(e.flow) * .06 + e.wind.speed * .001);
-		set(this.beds.wind, e.wind.speed * .0022);
-		set(this.beds.rain, e.weather === "storm" ? .12 : e.weather === "rain" ? .07 : 0);
-		if ((this.birdAt -= dt) <= 0) {
-			if (e.light > .5 && e.weather !== "storm") {
-				const f = 1800 + Math.random() * 1400;
-				for (let i = 0; i < 3; i++) this.tone(f, .09, "sine", .03, i * .13, f * 1.3);
-				this.birdAt = 3 + Math.random() * 7;
-			} else if (e.light < .25) {
-				for (let i = 0; i < 6; i++) this.tone(4200, .02, "square", .012, i * .05);
-				this.birdAt = .8 + Math.random();
-			} else this.birdAt = 3;
+		const e = g.env, now = this.ctx.currentTime, v = this.enabled ? this.volume : 0, a = this.ambience ? 1 : 0, p = PLACES[g.loc.id] ?? PLACES.pond;
+		if (v !== this.vol) {
+			this.vol = v;
+			this.fx.gain.setTargetAtTime(v, now, .03);
+		}
+		if (a !== this.airOn) {
+			this.airOn = a;
+			this.air.gain.setTargetAtTime(a, now, .4);
+		}
+		if (a) {
+			const drift = (k, lo, hi, short, long) => {
+				const w = this.wander[k];
+				if ((w.left -= dt) <= 0) {
+					w.left = short + Math.random() * (long - short);
+					w.to = lo + Math.random() * (hi - lo);
+				}
+				w.now += (w.to - w.now) * Math.min(1, dt / (short * .55));
+				return w.now;
+			};
+			const set = (k, x) => this.beds[k].gain.setTargetAtTime(x, now, .6);
+			set("lap", p.lap * drift("lap", .12, 1, .9, 2.8) * .1);
+			set("flow", p.flow * drift("flow", .65, 1, 2, 6) * (.05 + Math.abs(e.flow) * .02));
+			set("surf", p.surf * drift("surf", .05, 1, 3, 8) * .085);
+			set("wind", (.004 + e.wind.speed * .0011) * drift("wind", .25, 1, 3, 9));
+			set("rain", e.weather === "storm" ? .055 : e.weather === "rain" ? .032 : 0);
+			if ((this.birdAt -= dt) <= 0) {
+				if (e.light > .45 && p.birds && e.weather !== "storm" && e.weather !== "rain") this.bird();
+				else if (e.light < .25 && p.birds) for (let i = 0; i < 4 + Math.random() * 4; i++) this.tone(3900 + Math.random() * 120, .03, "sine", .006, i * .07, void 0, this.air);
+				this.birdAt = 16 + Math.random() * 34;
+			}
 		}
 		const f = g.fight;
-		if (!f) return;
-		const gap = f.slipping ? .045 : g.controls.wind ? .11 : 0;
+		if (!f || g.phase !== "fight" || !this.live) return;
+		const pull = clamp(f.tension / f.limit, 0, 1), gap = f.slipping ? .12 - pull * .085 : g.controls.wind ? .115 : 0;
 		if (gap && now - this.clickAt > gap) {
 			this.clickAt = now;
-			if (f.slipping) this.tone(2100 + Math.random() * 500, .04, "sawtooth", .045);
-			else this.tone(1300, .025, "square", .045);
+			if (f.slipping) this.click(.13 + pull * .09, 1.15 + pull * .5 + Math.random() * .1);
+			else this.click(.08, .72);
 		}
 		if (f.fish.kg > f.base.typ * 2 && now - this.beatAt > .45 + .5 * f.stamina) {
 			this.beatAt = now;
-			this.tone(62, .14, "sine", .3);
-			this.tone(55, .16, "sine", .22, .16);
+			this.tone(62, .14, "sine", .22);
+			this.tone(55, .16, "sine", .16, .16);
 		}
 	}
+	/** One distant call, never the same twice. */
+	bird() {
+		const v = .007 + Math.random() * .007, f = 1500 + Math.random() * 1300, k = Math.random();
+		if (k < .4) for (let i = 0; i < 2 + Math.random() * 3; i++) this.tone(f * (1 + Math.random() * .08), .1, "sine", v, i * (.13 + Math.random() * .05), f * 1.28, this.air, .02);
+		else if (k < .75) {
+			this.tone(f * .8, .34, "sine", v, 0, f * 1.15, this.air, .08);
+			this.tone(f * 1.1, .26, "sine", v * .8, .42, f * .82, this.air, .05);
+		} else for (let i = 0; i < 5; i++) this.tone(f * (1.3 - i * .06), .06, "triangle", v * .8, i * .085, void 0, this.air, .01);
+	}
+};
+// src/audio/lines.ts
+/** What the helper says: a cheerful fishing mate. Every catch line ends with an exclamation mark, because it is good news. */
+var LINES = {
+	catch: [
+		"That's a reel beauty!",
+		"Nice one, mate. Good catch!",
+		"You're really hooked on this!",
+		"Got him! Lovely work!",
+		"Beauty! Well done, you!",
+		"O-fish-ally caught!",
+		"Nice and easy... and in the net!",
+		"You're on a roll... or should I say, on a reel!",
+		"There we go. Another good one!",
+		"No worries at all... you made that look easy!",
+		"Good things come to those who bait!",
+		"Fin-tastic catch!"
+	],
+	big: [
+		"Wow! What a fish!",
+		"Ripper! Everybody, look at this one!",
+		"Oh my goodness... that is amazing!",
+		"Holy mackerel! What a beauty!",
+		"You little ripper! That's a rare one!",
+		"Whoa! That's o-fish-ally awesome!",
+		"Unbelievable! You're a natural!",
+		"Hook, line and sinker! What a catch!"
+	],
+	legend: [
+		"No way! No way! You caught a legend!",
+		"Stop the boat! Look at the size of that!",
+		"Incredible! They'll be telling this story for years!",
+		"That's the catch of a lifetime! Woo hoo!",
+		"You absolute legend! I can't believe it!"
+	],
+	best: [
+		"That's your biggest one ever!",
+		"A new personal best! Fantastic!",
+		"You beat your own record! Ripper!",
+		"Bigger than ever! You just keep getting better!"
+	],
+	miss: [
+		"Ah, he slipped away. He was just fishing for compliments.",
+		"So close! Have another go.",
+		"Good try, mate. The next one's yours.",
+		"Oh well... there are plenty more fish in the sea.",
+		"Cheeky fish! He'll be back.",
+		"Nearly had him! You're getting better.",
+		"No worries. Even the best anglers miss a few.",
+		"That one got off the hook. Cast again!"
+	],
+	bite: [
+		"Strike!",
+		"Strike! Quick!",
+		"Strike now!",
+		"Strike! He's on!",
+		"Strike! Go, go!"
+	],
+	biteRare: [
+		"Strike! Ooh, this one's special!",
+		"Strike! It's a good one!",
+		"Strike! Quick, quick!"
+	],
+	hooked: [
+		"Fish on!",
+		"You've got him!",
+		"Hooked him! Nice!",
+		"He's on the line!",
+		"Got a bite, and got him good!"
+	],
+	hookedBig: [
+		"Big fish! Hold on!",
+		"Whoa! He's a big one!",
+		"Hang on tight! This one's huge!"
+	],
+	fight: [
+		"Steady... steady...",
+		"He's a fighter!",
+		"Ooh, he's got some muscle!",
+		"You're doing great. Keep it smooth.",
+		"He's not coming quietly!",
+		"Nice and calm... you've got this."
+	],
+	near: [
+		"Nearly there!",
+		"Almost in the net!",
+		"Here he comes!"
+	],
+	wait: [
+		"Steady... steady...",
+		"Here, fishy, fishy, fishy...",
+		"Any second now...",
+		"Patience, mate. They're down there.",
+		"Shh... let him come to you."
+	]
+};
+/** Jokes that only work for one fish. */
+var PUNS = {
+	"Minnow": ["Small fish, big smile!"],
+	"Perch": ["That one put you on your perch!"],
+	"Sooty Grunter": ["He grunted, but you won!"],
+	"Bream": ["You're bream-ing with talent!", "Dream bream!"],
+	"Catfish": ["That one's the cat's whiskers!", "Purr-fect catch!"],
+	"Barramundi": ["Barra-boom! What a barra!", "That's un-barra-lievable!"],
+	"Mangrove Jack": ["You hit the jack-pot!"],
+	"Sand Whiting": ["Worth the whiting for!", "No more whiting around!"],
+	"Flathead": ["Caught him flat out!", "He fell flat on his face for that one!"],
+	"Giant Queenfish": ["All hail the queen!", "A royal catch!"],
+	"Coral Trout": ["You beauty... no trout about it!", "That one put up a fight, no trout about it!"],
+	"Red Emperor": ["The emperor has met his match!"],
+	"Spanish Mackerel": ["Holy mackerel... it IS a mackerel!"],
+	"Golden Snapper": ["That's a golden moment!", "You struck gold!"],
+	"Giant Trevally": ["A giant win for you!"],
+	"Black Marlin": ["Marlin-ificent!"]
 };
 // src/audio/helper.ts
+/** The helper voice. One line at a time, always with a caption, and the bite alert always wins. */
 var RANK = {
 	alert: 3,
 	result: 2,
@@ -2789,42 +3421,62 @@ var Deck = class {
 		return this.last = this.left.splice(i, 1)[0];
 	}
 };
-var CHEERS = {
-	catch: new Deck([
-		"Yes! You got one!",
-		"Great catch, well done!",
-		"Wow... look at that one!",
-		"Nice fishing, mate!",
-		"You did it! Beautiful fish!",
-		"Woo hoo! Fish on the deck!",
-		"Beautiful! Well done, you!",
-		"Got him! Lovely work!",
-		"Yes! That's the way!"
-	]),
-	big: new Deck([
-		"Wow! What a fish!",
-		"Oh my goodness... that is amazing!",
-		"Incredible! You are a fishing legend!",
-		"Whoa! Everybody, look at this one!",
-		"Unbelievable! What a beauty!"
-	]),
-	best: new Deck([
-		"That is your biggest one ever!",
-		"A new personal best! Fantastic!",
-		"You beat your own record!"
-	]),
-	miss: new Deck([
-		"So close! Try again.",
-		"Nearly had it! Have another go.",
-		"Good try! The next one is yours.",
-		"It got away this time... cast again!",
-		"Unlucky! You are getting better, though.",
-		"Ah, sneaky fish! One more cast."
-	])
+var CHEERS = Object.fromEntries(Object.keys(LINES).map((k) => [k, new Deck(LINES[k])]));
+var jokes = /* @__PURE__ */ new Map();
+/** The cheer for a catch: calmer for everyday fish, bigger as they get rarer, sometimes a joke about that very fish. */
+function cheerFor(name, rarity, best, rnd = Math.random) {
+	const legend = rarity === "legendary" || rarity === "mythic", plain = rarity === "common" || rarity === "uncommon";
+	if (best) return plain ? CHEERS.best.next() : `${(legend ? CHEERS.legend : CHEERS.big).next()} ${CHEERS.best.next()}`;
+	const own = PUNS[name];
+	if (own && rnd() < .4) {
+		if (!jokes.has(name)) jokes.set(name, new Deck(own));
+		return jokes.get(name).next();
+	}
+	return (legend ? CHEERS.legend : plain ? CHEERS.catch : CHEERS.big).next();
+}
+var ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" "), TENS = "  twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+/** Whole numbers as words, up to 999,999. */
+function inWords(n) {
+	if (n < 20) return ONES[n];
+	if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? "-" + ONES[n % 10] : "");
+	if (n < 1e3) return `${ONES[Math.floor(n / 100)]} hundred${n % 100 ? " and " + inWords(n % 100) : ""}`;
+	if (n > 999999) return String(n);
+	const r = n % 1e3;
+	return `${inWords(Math.floor(n / 1e3))} thousand${r ? (r < 100 ? " and " : " ") + inWords(r) : ""}`;
+}
+var year = (y) => {
+	const a = +y.slice(0, 2), b = +y.slice(2);
+	return b ? `${inWords(a)} ${b < 10 ? "oh " : ""}${inWords(b)}` : a % 10 ? `${inWords(a)} hundred` : inWords(+y);
 };
-/** Turns on-screen shorthand into words that sound right. */
+/** Turns on-screen shorthand into words that sound right. Three dots stay as a real pause. */
 function spoken(text) {
-	return text.replace(/▼/g, " down").replace(/▲/g, " up").replace(/◀/g, " left").replace(/▶/g, " right").replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{FE0F}★]/gu, " ").replace(/(\d)\s*cm\b/g, "$1 centimetres").replace(/(\d)\s*kg\b/g, "$1 kilos").replace(/(\d)\s*m\b/g, "$1 metres").replace(/(\d)\s*km\/h\b/g, "$1 kilometres an hour").replace(/(\d)\s*s\b/g, "$1 seconds").replace(/(\d)-(\d+)\s*g\b/g, "$1 to $2 grams").replace(/\+\s*(\d)/g, "plus $1").replace(/\bXP\b/g, "experience").replace(/(\d+)\/(\d+)/g, "$1 out of $2").replace(/\s*·\s*/g, ". ").replace(/\b[A-Z]{3,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\.\s*(?=[.!?])/g, "").replace(/\s+/g, " ").trim();
+	return text.replace(/\.{3,}/g, "…").replace(/▼/g, " down").replace(/▲/g, " up").replace(/◀/g, " left").replace(/▶/g, " right").replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{FE0F}★]/gu, " ").replace(/(\d),(\d{3})\b/g, "$1$2").replace(/\b(in|since|of) (1[5-9]\d\d|20\d\d)\b/g, (_, w, y) => `${w} ${year(y)}`).replace(/(\d)\s*cm\b/g, "$1 centimetres").replace(/(\d)\s*kg\b/g, "$1 kilos").replace(/(\d)\s*m\b/g, "$1 metres").replace(/(\d)\s*km\/h\b/g, "$1 kilometres an hour").replace(/(\d)\s*s\b/g, "$1 seconds").replace(/(\d)-(\d+)\s*g\b/g, "$1 to $2 grams").replace(/(\d)\s*lb\b/g, "$1 pound").replace(/\+\s*(\d)/g, "plus $1").replace(/\bXP\b/g, "experience").replace(/(\d+)\/(\d+)/g, "$1 out of $2").replace(/\s*·\s*/g, ". ").replace(/(\d+)\.(\d+)/g, (_, a, b) => `${inWords(+a)} point ${[...b.replace(/0+$/, "") || "0"].map((d) => ONES[+d]).join(" ")}`).replace(/\d+/g, (d) => inWords(+d)).replace(/\bone (centimetre|kilometre|metre|kilo|second|gram|coin)s\b/g, "one $1").replace(/\b[A-Z]{3,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\.\s*(?=[.!?…])/g, "").replace(/\s+([.,!?…])/g, "$1").replace(/\s+/g, " ").trim();
+}
+/** Breaks a line into breaths. Questions rise, good news lifts, a trailing-off slows down, and no two phrases in a row sit on the same note. */
+function phrases(line, alert = false) {
+	if (alert) return [{
+		text: line.replace(/…/g, "..."),
+		pitch: 1.15,
+		rate: 1.04,
+		gap: 0
+	}];
+	const out = [];
+	for (const raw of line.match(/[^.!?…]+(?:[.!?]+|…|$)/g) ?? [line]) {
+		const t = raw.trim();
+		if (!/[a-z]/i.test(t)) continue;
+		const at = t.length > 72 ? [...t.matchAll(/,\s/g)].map((m) => m.index).filter((i) => i > 16 && i < t.length - 16).sort((a, b) => Math.abs(a - t.length / 2) - Math.abs(b - t.length / 2))[0] : void 0;
+		if (at === void 0) out.push(t);
+		else out.push(t.slice(0, at + 1), t.slice(at + 1).trim());
+	}
+	return out.map((t, i) => {
+		const end = t.slice(-1), base = 1.08 + (i % 2 ? -.025 : .015);
+		return {
+			text: t.replace(/…/g, "..."),
+			pitch: Math.round((base + (end === "?" ? .07 : end === "!" ? .05 : end === "…" ? -.03 : 0)) * 1e3) / 1e3,
+			rate: end === "…" ? .9 : end === "!" ? 1.01 : .97,
+			gap: end === "…" ? 320 : end === "," ? 90 : 190
+		};
+	});
 }
 /** Scores voices for naturalness: Aussie first, then neural, natural and online voices. */
 function voiceScore(v) {
@@ -2842,7 +3494,9 @@ function voiceScore(v) {
 	if (/google/.test(name)) score += 30;
 	if (/microsoft/.test(name)) score += 18;
 	if (/siri/.test(name)) score += 25;
-	if (/compact|eloquence|espeak|festival|robot/.test(name)) score -= 60;
+	if (/network/.test(name)) score += 30;
+	if (/compact|eloquence|espeak|festival|robot/.test(name)) score -= 80;
+	if (/^(albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|fred|good news|grandma|grandpa|jester|junior|kathy|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox)\b/.test(name)) score -= 80;
 	if (v.localService === false) score += 12;
 	return score;
 }
@@ -2871,6 +3525,7 @@ var Helper = class {
 		text: "",
 		at: -1e9
 	};
+	saying = null;
 	constructor() {
 		if (!this.synth) return;
 		const pick = () => {
@@ -2904,7 +3559,7 @@ var Helper = class {
 			text: words,
 			at: t
 		};
-		this.caption(show, level);
+		if (show) this.caption(show, level);
 		if (!this.on || !this.synth || !this.ready) return;
 		const line = {
 			text: words,
@@ -2940,43 +3595,120 @@ var Helper = class {
 		this.synth?.cancel();
 	}
 	play(line) {
-		const s = this.synth, mine = ++this.token, busy = s.speaking || s.pending;
+		const s = this.synth, mine = ++this.token, busy = s.speaking || s.pending, alert = line.level === "alert", parts = phrases(line.text, alert);
 		clearTimeout(this.timer);
 		this.now = line;
 		if (busy) s.cancel();
-		this.timer = window.setTimeout(() => {
+		const speak = (i) => {
 			if (mine !== this.token) return;
-			const u = new SpeechSynthesisUtterance(line.text), rate = this.slow ? .78 : .98;
-			if (this.voice) u.voice = this.voice;
-			u.lang = this.voice?.lang.replace("_", "-") ?? "en-AU";
-			u.rate = line.level === "alert" ? Math.max(.9, rate) : rate;
-			u.pitch = line.level === "alert" ? 1.12 : 1.05;
-			const done = () => {
-				if (mine !== this.token) return;
-				clearTimeout(this.timer);
+			const p = parts[i];
+			if (!p) {
 				this.now = null;
 				this.next();
+				return;
+			}
+			this.voice ??= bestVoice(this.voiceName);
+			const u = new SpeechSynthesisUtterance(p.text);
+			u.rate = p.rate * (this.slow ? alert ? .9 : .78 : 1);
+			u.pitch = p.pitch;
+			if (this.voice) u.voice = this.voice;
+			u.lang = this.voice?.lang.replace("_", "-") ?? "en-AU";
+			const done = () => {
+				if (mine !== this.token || u !== this.saying) return;
+				this.saying = null;
+				clearTimeout(this.timer);
+				if (i + 1 < parts.length) this.timer = window.setTimeout(() => speak(i + 1), p.gap * (this.slow ? 1.5 : 1));
+				else speak(i + 1);
 			};
+			this.saying = u;
 			u.onend = done;
 			u.onerror = done;
 			s.speak(u);
 			this.timer = window.setTimeout(() => {
-				if (mine === this.token) {
+				if (mine === this.token && u === this.saying) {
 					s.cancel();
 					done();
 				}
-			}, 3e3 + line.text.length * 110 / u.rate);
-		}, busy ? 60 : 0);
+			}, 3e3 + p.text.length * 110 / u.rate);
+		};
+		this.timer = window.setTimeout(() => speak(0), busy ? 60 : 0);
 	}
 	next() {
 		const t = Date.now();
 		while (this.queue.length) {
 			const q = this.queue.shift();
 			if (q.level === "info" && t - q.at > 6e3) continue;
-			this.caption(q.show, q.level);
+			if (q.show) this.caption(q.show, q.level);
 			return this.play(q);
 		}
 	}
+};
+// src/data/facts.ts
+/** Short true facts about real fish and places. Sources: docs/FACTS.md. Made-up creatures say so. */
+var FISH_FACTS = {
+	"Minnow": ["Minnow dads stay home and guard the eggs until they hatch.", "If a minnow gets hurt, its skin gives off a scent that warns the other minnows."],
+	"Perch": ["The golden perch has another name... the yellowbelly!", "Some golden perch have swum 2,000 kilometres along our rivers."],
+	"Sooty Grunter": ["It is called sooty because it is dark, like chimney soot.", "Sooty grunters eat almost anything... insects, frogs, shrimp, even palm berries!"],
+	"Bream": ["Bream munch on crabs, shellfish and worms.", "Some bream start life as boys, and turn into girls later on."],
+	"Catfish": ["An eel-tailed catfish dad builds a nest out of gravel, and guards the eggs.", "Those whiskers are called barbels, and this catfish has four pairs of them."],
+	"Barramundi": ["Most barramundi start life as boys, and turn into girls when they get big.", "The name barramundi is thought to come from an Aboriginal word for a river fish with large scales."],
+	"Mangrove Jack": ["Young mangrove jacks grow up in rivers and creeks, then move out to the reefs.", "A mangrove jack can live for up to 39 years."],
+	"Sand Whiting": ["When a sand whiting gets a fright, it can bury itself in the sand.", "Sand whiting use their pointy noses to dig up worms, yabbies and pipis."],
+	"Flathead": ["A flathead lies still under the sand, then ambushes fish that swim past.", "The dusky flathead is the biggest flathead in Australia. It can grow longer than a metre!"],
+	"Giant Queenfish": ["Young queenfish nibble the scales off other fish!", "A giant queenfish can grow to 120 cm long."],
+	"Coral Trout": ["Coral trout start life as girls, and many turn into boys later on.", "Coral trout can change colour quickly, and often go blotchy when they hunt."],
+	"Red Emperor": ["Baby red emperors hide between the spines of sea urchins to stay safe.", "A red emperor can live for as long as 40 years."],
+	"Spanish Mackerel": ["This is the biggest mackerel in Australia. It can grow longer than two metres!", "Lots of Spanish mackerel gather to breed near reefs off Townsville."],
+	"Golden Snapper": ["Its other name is fingermark, for the dark smudge on its side.", "Baby golden snapper grow up among the mangroves, then move out to the reefs."],
+	"Giant Trevally": ["Giant trevally have been filmed leaping out of the water to catch birds!", "This is the biggest kind of trevally in Australian waters."],
+	"Black Marlin": ["The biggest black marlin are girls, and they can weigh more than 700 kg.", "A black marlin has stiff side fins that cannot fold flat."],
+	"Pond Leviathan": ["The Pond Leviathan is made up. No real pond has one... we hope!", "This one is pure pretend, but every fishing town loves a monster story."],
+	"Old Ironjaw": ["Old Ironjaw is a made-up legend, but he is based on a real fish, the barramundi.", "Ironjaw is pretend. Real barramundi do love a snag to hide in, though."],
+	"The Mangrove Ghost": ["The Mangrove Ghost is made up, but it is based on the real mangrove jack.", "This ghost is just pretend, so there is nothing to be scared of."],
+	"Sunset King": ["The Sunset King is a made-up legend, dreamed up for this game.", "This king is pretend, but the giant trevally is a real heavyweight."],
+	"Storm Marlin": ["The Storm Marlin is made up, but black marlin are very real.", "This one is a pretend legend. Real boats head home when a storm rolls in!"]
+};
+var PLACE_FACTS = {
+	pond: [
+		"This pond is made up, but real ponds are full of life too.",
+		"Baby dragonflies live underwater, then climb out and grow wings.",
+		"Tadpoles start out in ponds, and slowly turn into frogs."
+	],
+	river: [
+		"Ross River is named after Mr Ross, one of the early settlers here.",
+		"There are three weirs on Ross River, and barramundi live in them.",
+		"More than 100,000 barramundi have been put into Ross River Dam."
+	],
+	strand: [
+		"The Strand opened in 1999, after a cyclone damaged the old foreshore.",
+		"Look across the water from the Strand, and you can see Magnetic Island.",
+		"Dugongs and sea turtles eat the seagrass around Magnetic Island."
+	],
+	mangrove: [
+		"The mangroves around Hinchinbrook come in 31 different kinds!",
+		"Mangroves are like a nursery, where baby fish find food and shelter.",
+		"Dugongs come to eat the seagrass in the Hinchinbrook Channel."
+	],
+	headland: [
+		"Humpback whales swim up the Queensland coast every winter.",
+		"A humpback whale has side fins up to 5 metres long.",
+		"A famous white whale called Migaloo has swum along this coast."
+	],
+	bay: [
+		"Captain Cook named Magnetic Island. He thought it was upsetting his compass!",
+		"Koalas live on Magnetic Island. They were brought here to keep them safe.",
+		"Rock-wallabies hop around the big boulders on Magnetic Island."
+	],
+	reef: [
+		"The Great Barrier Reef is so big, you can see it from space!",
+		"More than 1,600 kinds of fish live on the Great Barrier Reef.",
+		"The world has seven kinds of sea turtle, and six of them live here."
+	],
+	offshore: [
+		"Black marlin gather off the Great Barrier Reef to breed.",
+		"Humpback whales have their babies in the warm water inside the reef.",
+		"The Great Barrier Reef is about 2,300 kilometres long."
+	]
 };
 // src/data/photos.ts
 /** Real species photos from Wikimedia Commons, embedded in the page. Full credits: assets/fish/CREDITS.md. */
@@ -8610,7 +9342,7 @@ ${Object.entries(RULES).map(([n, r]) => `<div class="entry"><b>${n}</b> · ${r.m
 <ul>${RULE_LINKS.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join("")}</ul>
 <h3>Photo credits</h3><p class="muted">Real fish photos from Wikimedia Commons, made smaller to fit the game.</p>${Object.entries(PHOTOS).map(([n, p]) => `<div class="entry"><b>${n}</b> · ${link(p.page, p.by)} · ${link(p.licenceUrl, p.licence)}</div>`).join("")}`;
 	const box = (k, label) => `<label class="entry"><input type="checkbox" data-set="${k}" ${s.settings[k] ? "checked" : ""}> ${label}</label>`;
-	return box("sound", "Sound") + box("voice", "Voice help: cheers, reads things aloud and gives hints") + `<label class="entry">Speaking speed <select id="speed95"><option value="normal" ${s.settings.slow ? "" : "selected"}>Normal</option><option value="slow" ${s.settings.slow ? "selected" : ""}>Slow</option></select> <button data-act="voicetest">🔊 Try it</button></label><label class="entry">Helper voice <select id="voice95">${voiceOptions(s.settings.voiceName)}</select></label>` + box("assist", "Assisted fishing: hints, longer strike window, drag guard") + box("motion", "Water animation (your device reduced-motion setting also applies)") + `<h3>Test tank</h3><p class="muted">Fight any species. Nothing is recorded or paid.</p><select id="tankFish">${SPECIES.map((x) => `<option ${x.name === "Barramundi" ? "selected" : ""}>${x.name}</option>`).join("")}</select> <select id="tankSize"><option value="average">Average</option><option value="large">Large</option><option value="trophy" selected>Trophy</option></select> ${btn("tank", "", "Hook one")}
+	return box("sound", "Sound effects") + `<label class="entry">Effects volume <input type="range" id="vol95" min="0" max="100" step="5" value="${Math.round(s.settings.volume * 100)}"></label>` + box("ambience", "Background sounds: water, breeze and birds (very quiet)") + box("voice", "Voice help: cheers, reads things aloud and gives hints") + `<label class="entry">Speaking speed <select id="speed95"><option value="normal" ${s.settings.slow ? "" : "selected"}>Normal</option><option value="slow" ${s.settings.slow ? "selected" : ""}>Slow</option></select> <button data-act="voicetest">🔊 Try it</button></label><label class="entry">Helper voice <select id="voice95">${voiceOptions(s.settings.voiceName)}</select><br><span class="muted">Sounds like a robot? Add an English (Australia) enhanced or natural voice in your device settings, then pick it here.</span></label>` + box("assist", "Assisted fishing: hints, longer strike window, drag guard") + box("motion", "Water animation (your device reduced-motion setting also applies)") + `<h3>Test tank</h3><p class="muted">Fight any species. Nothing is recorded or paid.</p><select id="tankFish">${SPECIES.map((x) => `<option ${x.name === "Barramundi" ? "selected" : ""}>${x.name}</option>`).join("")}</select> <select id="tankSize"><option value="average">Average</option><option value="large">Large</option><option value="trophy" selected>Trophy</option></select> ${btn("tank", "", "Hook one")}
 <h3>Save</h3><p class="muted">Stored in this browser. Older saves are upgraded and left in place.</p>${btn("reset", "", "Reset game")}`;
 }
 var RESET_CONFIRM = "Tap again to erase all progress";
@@ -8640,7 +9372,7 @@ var RIGS = [
 	[
 		"line",
 		"Line",
-		LINES
+		LINES$1
 	],
 	[
 		"leader",
@@ -8655,6 +9387,21 @@ var RIGS = [
 ];
 function startApp(root, game) {
 	const sound = new Sound(), helper = new Helper();
+	const decks = /* @__PURE__ */ new Map(), fact = (book, key) => {
+		let d = decks.get(key);
+		if (!d) {
+			if (!book[key]) return "";
+			decks.set(key, d = new Deck(book[key]));
+		}
+		return d.next();
+	};
+	/** What a coin or unlock event should sound like: only the button that caused it knows. */
+	let coinCue = "knot", payout = 0, shown = -1, chat = {
+		fight: null,
+		at: 0,
+		wait: 0,
+		next: 0
+	};
 	let idle = 0, hinted = false, greeted = false, cuedBite = null, wasPhase = "";
 	let open = "fish", knotStart = 0, lastPhase = "", lastSave = 0, lastHud = 0;
 	root.innerHTML = `
@@ -8735,6 +9482,7 @@ function startApp(root, game) {
 		settings: () => "Settings."
 	};
 	const showApp = (id, fresh = false) => {
+		if (fresh) sound.play(id === "journal" ? "page" : "click");
 		if (fresh || id === "fish") {
 			helper.stop();
 			$("appCaption").hidden = true;
@@ -8790,6 +9538,10 @@ function startApp(root, game) {
 	};
 	root.addEventListener("input", (e) => {
 		const t = e.target;
+		if (t.id === "vol95") {
+			game.save.settings.volume = sound.volume = +t.value / 100;
+			return;
+		}
 		if (t.id === "angle") game.controls.angle = +t.value;
 		else if (t.id === "aim") game.controls.aim = +t.value / 100;
 		else if (t.id === "speed") game.controls.speed = +t.value / 100;
@@ -8817,9 +9569,15 @@ function startApp(root, game) {
 				}
 			} else helper.say(`${{
 				sound: "Sound",
+				ambience: "Background sounds",
 				assist: "Assisted fishing",
 				motion: "Water animation"
 			}[t.dataset.set]} ${t.checked ? "on" : "off"}.`, "info", true);
+		}
+		if (t.id === "vol95") {
+			sound.volume = game.save.settings.volume;
+			sound.play("splash", { dist: 30 });
+			save();
 		}
 		if (t.id === "voice95") {
 			game.save.settings.voiceName = t.value;
@@ -8838,6 +9596,13 @@ function startApp(root, game) {
 		const read = e.target.closest("[data-say]");
 		if (b?.dataset.hear !== void 0 && read) return hear(read);
 		if (!b) {
+			const off = [...read?.querySelectorAll("button:disabled") ?? []].find((x) => {
+				const q = x.getBoundingClientRect();
+				return e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom;
+			});
+			if (off?.dataset.act && off.textContent !== "Owned") sound.play("nope");
+		}
+		if (!b) {
 			const line = open === "guide" && !e.target.closest("a") ? e.target.closest("li,p,.entry")?.textContent : "";
 			if (read) hear(read);
 			else if (line) helper.say(line, "result", true);
@@ -8845,18 +9610,38 @@ function startApp(root, game) {
 		}
 		if (b.dataset.app) return showApp(b.dataset.app, true);
 		if (b.dataset.rod) {
+			sound.play("click");
 			game.controls.rod = b.dataset.rod;
 			return;
 		}
 		const act = b.dataset.act, arg = b.dataset.arg ?? "";
+		if (![
+			"cast",
+			"wind",
+			"reel",
+			"strike",
+			"twitch",
+			"knot"
+		].includes(b.id) && ![
+			"keep",
+			"release",
+			"travel",
+			"unlock",
+			"buy",
+			"vessel"
+		].includes(act ?? "")) sound.play("click");
 		if (!act) return;
 		if (act === "voicetest") {
 			helper.say("G'day! I am your fishing helper.", "result", true);
 			return;
 		}
 		if (act === "keep" || act === "release") {
+			const before = game.save.coins;
 			helper.stop();
 			game.settle(act === "keep");
+			payout = game.save.coins - before;
+			if (payout) coinCue = "coins";
+			else sound.play("click");
 			save();
 			return;
 		}
@@ -8864,9 +9649,16 @@ function startApp(root, game) {
 			save();
 			return showApp("fish");
 		}
-		if (act === "unlock") game.unlock(arg);
-		if (act === "buy") game.buyUpgrade(arg);
-		if (act === "vessel") game.buyVessel(arg);
+		if (act === "unlock") {
+			if (game.unlock(arg)) coinCue = "gate";
+			else sound.play("nope");
+		}
+		if (act === "buy") {
+			const ok = game.buyUpgrade(arg);
+			sound.play(ok ? "buy" : "nope");
+			if (ok) coinCue = "buy";
+		}
+		if (act === "vessel") sound.play(game.buyVessel(arg) ? "buy" : "nope");
 		if (act === "tourney") {
 			game.startTournament();
 			return showApp("fish");
@@ -8941,9 +9733,10 @@ function startApp(root, game) {
 		const c = game.lastCatch;
 		const metre = c.fish.name === "Barramundi" && c.fish.cm >= 100;
 		const shot = photoOf(c.fish.name);
+		const know = c.firstEver || Math.random() < 1 / 3 ? fact(FISH_FACTS, c.fish.name) : "";
 		$("card").innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? "🏆 METRE BARRA" : c.firstEver ? "✨ New species" : "🎉 Landed"}</span></div><div class="body"><div class="cheer">${cheer}</div>${shot ? `<img class="photo" src="${shot.src}" alt="Photo of a ${shot.of}"><div class="credit">Photo${shot.standIn ? ` of a real ${shot.of}` : ""}: ${shot.by}, ${shot.licence}</div>` : ""}<canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
 <b class="name">${c.fish.name}</b><div class="size">${c.fish.cm} cm · ${c.fish.kg < 1 ? c.fish.kg.toFixed(2) : c.fish.kg.toFixed(1)} kg${c.tank ? "" : ` · 🪙 ${c.verdict.keep ? c.value : Math.round(c.value * .8)}`}</div><div class="muted">${c.fish.label} · ${c.secs}s · ${c.jumps} jumps · ${c.runs} runs · peak ${c.peak.toFixed(1)} kg${c.record ? " · ⭐ personal best" : ""}</div>
-<p>${c.tank ? "Test tank: not recorded." : c.verdict.why}</p>${c.tank ? "<button data-act=\"release\">OK</button>" : `<div class="row">${c.verdict.keep ? `<button data-act="keep">Keep · ${c.value}</button>` : ""}<button data-act="release">Release · ${Math.round(c.value * .8)} + XP</button></div>`}</div></div>`;
+<p>${c.tank ? "Test tank: not recorded." : c.verdict.why}</p>${know ? `<p class="fact">💡 ${know}</p>` : ""}${c.tank ? "<button data-act=\"release\">OK</button>" : `<div class="row">${c.verdict.keep ? `<button data-act="keep">Keep · ${c.value}</button>` : ""}<button data-act="release">Release · ${Math.round(c.value * .8)} + XP</button></div>`}</div></div>`;
 		const size = `${c.fish.cm} cm`, pay = Math.round(c.value * .8), line = `You caught ${/^The /.test(c.fish.name) ? "" : /^[AEIOU]/.test(c.fish.name) ? "an " : "a "}${c.fish.name}! ${size} long. ${c.tank ? "" : c.verdict.keep ? `Keep it for ${c.value} coins, or let it go for ${pay} coins.` : `${c.verdict.why} You get ${pay} coins.`}`;
 		const again = document.createElement("button");
 		again.textContent = "🔊";
@@ -8956,6 +9749,7 @@ function startApp(root, game) {
 		helper.say(line, "result", false, `${c.fish.name}, ${size}.`);
 		waiting = false;
 		news.splice(0).forEach((n) => helper.say(n, "result"));
+		if (know) helper.say(know, "result", false, "");
 		const photo = $("card").querySelector("img.photo");
 		if (photo) {
 			photo.onload = () => $("catchFish").hidden = true;
@@ -8977,7 +9771,15 @@ function startApp(root, game) {
 			rain: "🌧️",
 			storm: "⛈️"
 		}[e.weather]} ${e.wind.speed} km/h</span><span>🌊 ${game.loc.water === "tidal" ? e.flow > .2 ? "rising" : e.flow < -.2 ? "falling" : "slack" : "fresh"} ${e.temp}°</span><span title="${moonName(e.moon)}">🌙 ${moonName(e.moon)}</span><span>${game.event ? "⚡ " + game.event.name : game.tournament ? `🏁 ${Math.ceil(game.tournament.left)}s ${game.tournament.score}cm` : game.conditions()}</span>`;
-		$("coins").textContent = `🪙 ${game.save.coins}`;
+		const purse = game.save.coins;
+		if (shown < 0 || purse <= shown || purse - shown > payout || !payout) {
+			shown = purse;
+			payout = 0;
+		} else {
+			const left = purse - shown;
+			shown = left < 1 ? purse : Math.min(purse, shown + Math.max(1, Math.ceil(left * .3)));
+		}
+		$("coins").textContent = `🪙 ${shown}`;
 		$("clock").textContent = `Lv ${game.level}`;
 		$("castRow").hidden = !(p === "ready" || p === "charging");
 		$("workRow").hidden = !(p === "present" || p === "bite");
@@ -9006,31 +9808,66 @@ function startApp(root, game) {
 		"fight:free": "It swam out!",
 		"fight:surge": "Surge!"
 	};
+	/** One game event, one sound. */
+	const noise = (ev, early) => {
+		const t = ev.type, dist = game.landing?.dist, c = game.lastCatch;
+		if (t === "cast" || t === "splash") sound.play(t, { dist });
+		else if (t === "strike") {
+			if (!early) sound.play("bite", { rarity: game.bite?.agent.sp.rarity });
+		} else if (t === "nibble" || t === "boof" || t === "boil" || t === "twitch" || t === "level") sound.play(t);
+		else if (t === "hooked") sound.play("hooked", { big: ev.big });
+		else if (t === "lost") sound.play("miss");
+		else if (t === "landed" && c) {
+			sound.play("catch", { rarity: c.agent.rarity });
+			if (c.record) sound.play("record");
+		} else if (t === "coin") {
+			if (coinCue === "buy") sound.play("level");
+			else if (coinCue === "coins") sound.play("coins", { coins: payout });
+			else sound.play("knot");
+			coinCue = "knot";
+		} else if (t === "unlock") {
+			sound.play(coinCue === "gate" ? "unlock" : "level");
+			coinCue = "knot";
+		} else if (t === "travel") sound.play("travel");
+		else if (t === "achievement") sound.play("goal");
+		else if (t.startsWith("fight:")) {
+			const k = {
+				jump: "jump",
+				surge: "surge",
+				run: "run",
+				shake: "shake",
+				snagged: "snag"
+			}[t.slice(6)];
+			if (k) sound.play(k);
+		}
+	};
 	const handle = () => {
-		for (const ev of game.drain().sort((a, b) => +(b.type === "landed") - +(a.type === "landed"))) {
-			sound.event(ev.type, ev.big);
+		const evs = game.drain().sort((a, b) => +(b.type === "landed") - +(a.type === "landed")), early = evs.some((e) => e.type === "hooked");
+		for (const ev of evs) {
+			noise(ev, early);
 			scene.effect(ev.type);
 			const text = ev.type === "fight:structure" ? `Heading for cover! Pull ${game.fight && game.fight.side > 0 ? "◀" : "▶"}` : SHOUT[ev.type] ?? ev.text;
 			const missed = ev.type === "status" && wasPhase === "bite" && game.phase === "ready" && !!text && !text.startsWith("Wound in") || ev.type === "lost";
 			if (ev.type === "landed") {
-				const c = game.lastCatch, grand = !["common", "uncommon"].includes(c.agent.rarity), best = c.record && !c.firstEver;
-				cheer = (best ? CHEERS.best : grand ? CHEERS.big : CHEERS.catch).next();
-				if (best && grand) cheer = `${CHEERS.big.next()} ${cheer}`;
+				const c = game.lastCatch;
+				cheer = cheerFor(c.fish.name, c.agent.rarity, c.record && !c.firstEver);
 				scene.say(cheer, 2.4);
 				helper.say(cheer, "result", true);
 				waiting = true;
 				news = [];
 			} else if (missed) {
+				if (ev.type !== "lost") sound.play("miss");
 				const kind = CHEERS.miss.next(), why = text.replace(/^Lost an? .*?s\. /, "");
 				scene.say(kind, 3);
 				helper.say(`${kind} ${why}`, "result", true);
 			} else if (text) {
 				scene.say(text, ev.big ? 3 : 1.8);
 				if (ev.type === "strike") {
-					helper.say("Strike!", "alert", true, text);
+					helper.say(shout(), "alert", true, text);
 					cuedBite = game.bite;
-				} else if (ev.type === "hooked") helper.say(ev.big ? "Big fish! Hold on!" : "Fish on!", "result", true, text);
+				} else if (ev.type === "hooked") helper.say((ev.big ? CHEERS.hookedBig : CHEERS.hooked).next(), "result", true, text);
 				else if (ev.type === "boof") helper.say("Wait for it.", "result", true, text);
+				else if (ev.type === "travel") helper.say(`${text} ${fact(PLACE_FACTS, game.loc.id)}`, "result", true);
 				else if (waiting) news.push(text);
 				else helper.say(text, [
 					"achievement",
@@ -9060,17 +9897,48 @@ function startApp(root, game) {
 			lastPhase = game.phase;
 		}
 	};
+	const shout = () => (["common", "uncommon"].includes(game.bite?.agent.sp.rarity ?? "common") ? CHEERS.bite : CHEERS.biteRare).next();
+	/** Company while you wait or fight. It only ever speaks into silence, and anything else cuts it off. */
+	const chatter = (dt) => {
+		const f = game.fight, p = game.phase;
+		chat.next -= dt;
+		if (p === "fight" && f) {
+			if (chat.fight !== f) {
+				chat.fight = f;
+				chat.at = 5 + Math.random() * 6;
+			}
+			if (chat.at > 0 && (chat.at -= dt) <= 0) {
+				if (helper.talking || f.canNet) chat.at = f.canNet ? 0 : 1;
+				else {
+					chat.at = 0;
+					helper.say((f.dist < 9 && f.stamina < .4 ? CHEERS.near : CHEERS.fight).next(), "hint");
+				}
+			}
+		} else if (p === "present") {
+			if (chat.wait >= 0 && (chat.wait += dt) > 7 && !helper.talking) {
+				chat.wait = -1;
+				const n = chat.next <= 0 ? fact(PLACE_FACTS, game.loc.id) : Math.random() < .4 ? CHEERS.wait.next() : "";
+				if (n) {
+					if (chat.next <= 0) chat.next = 50;
+					helper.say(n, "hint");
+				}
+			}
+		} else chat.wait = 0;
+	};
 	let last = performance.now(), raf = 0;
 	const loop = (now) => {
 		const dt = Math.min(.25, (now - last) / 1e3);
 		last = now;
 		sound.enabled = game.save.settings.sound;
+		sound.ambience = game.save.settings.ambience;
+		sound.volume = game.save.settings.volume;
 		helper.on = game.save.settings.voice;
 		helper.slow = !!game.save.settings.slow;
 		helper.setVoice(game.save.settings.voiceName ?? "");
 		$("status").setAttribute("aria-live", helper.on ? "off" : "polite");
 		if (open === "fish") game.update(dt);
 		handle();
+		if (open === "fish") chatter(dt);
 		sound.frame(game, dt);
 		if (open === "fish") scene.frame(dt);
 		if (knotStart) $("knotMark").style.left = 50 + 48 * Math.sin((now - knotStart) / 250) + "%";
@@ -9078,7 +9946,8 @@ function startApp(root, game) {
 		hit.classList.toggle("live", left !== null);
 		if (left !== null && game.bite && cuedBite !== game.bite) {
 			cuedBite = game.bite;
-			helper.say("Strike!", "alert", true, "STRIKE NOW!");
+			sound.play("bite", { rarity: game.bite.agent.sp.rarity });
+			helper.say(shout(), "alert", true, "STRIKE NOW!");
 			scene.say("STRIKE NOW!");
 		}
 		if (game.phase !== "ready") {
@@ -9105,12 +9974,14 @@ function startApp(root, game) {
 	};
 	document.addEventListener("visibilitychange", () => {
 		cancelAnimationFrame(raf);
+		sound.sleep(document.hidden);
 		if (document.hidden) helper.stop();
 		else {
 			last = performance.now();
 			raf = requestAnimationFrame(loop);
 		}
 	});
+	if (location.hash === "#debug") window.sound = sound;
 	fillRigs();
 	raf = requestAnimationFrame(loop);
 }

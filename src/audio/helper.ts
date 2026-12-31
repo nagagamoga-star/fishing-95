@@ -1,4 +1,5 @@
 /** The helper voice. One line at a time, always with a caption, and the bite alert always wins. */
+import { LINES, PUNS } from './lines';
 export type Level = 'alert' | 'result' | 'info' | 'hint';
 const RANK: Record<Level, number> = { alert: 3, result: 2, info: 1, hint: 0 };
 interface Line { text: string; show: string; level: Level; at: number }
@@ -14,47 +15,50 @@ export class Deck {
     return (this.last = this.left.splice(i, 1)[0]!);
   }
 }
-export const CHEERS = {
-  catch: new Deck([
-    "Yes! You got one!",
-    "Great catch, well done!",
-    "Wow... look at that one!",
-    "Nice fishing, mate!",
-    "You did it! Beautiful fish!",
-    "Woo hoo! Fish on the deck!",
-    "Beautiful! Well done, you!",
-    "Got him! Lovely work!",
-    "Yes! That's the way!"
-  ]),
-  big: new Deck([
-    "Wow! What a fish!",
-    "Oh my goodness... that is amazing!",
-    "Incredible! You are a fishing legend!",
-    "Whoa! Everybody, look at this one!",
-    "Unbelievable! What a beauty!"
-  ]),
-  best: new Deck([
-    "That is your biggest one ever!",
-    "A new personal best! Fantastic!",
-    "You beat your own record!"
-  ]),
-  miss: new Deck([
-    "So close! Try again.",
-    "Nearly had it! Have another go.",
-    "Good try! The next one is yours.",
-    "It got away this time... cast again!",
-    "Unlucky! You are getting better, though.",
-    "Ah, sneaky fish! One more cast."
-  ])
-};
+type Set_ = keyof typeof LINES;
+export const CHEERS = Object.fromEntries((Object.keys(LINES) as Set_[]).map((k) => [k, new Deck(LINES[k])])) as Record<Set_, Deck>;
+const jokes = new Map<string, Deck>();
+/** The cheer for a catch: calmer for everyday fish, bigger as they get rarer, sometimes a joke about that very fish. */
+export function cheerFor(name: string, rarity: string, best: boolean, rnd: () => number = Math.random): string {
+  const legend = rarity === 'legendary' || rarity === 'mythic', plain = rarity === 'common' || rarity === 'uncommon';
+  if (best) return plain ? CHEERS.best.next() : `${(legend ? CHEERS.legend : CHEERS.big).next()} ${CHEERS.best.next()}`;
+  const own = PUNS[name]; if (own && rnd() < .4) { if (!jokes.has(name)) jokes.set(name, new Deck(own)); return jokes.get(name)!.next(); }
+  return (legend ? CHEERS.legend : plain ? CHEERS.catch : CHEERS.big).next();
+}
 
-/** Turns on-screen shorthand into words that sound right. */
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = '  twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+/** Whole numbers as words, up to 999,999. */
+export function inWords(n: number): string {
+  if (n < 20) return ONES[n]!; if (n < 100) return TENS[Math.floor(n / 10)]! + (n % 10 ? '-' + ONES[n % 10] : '');
+  if (n < 1000) return `${ONES[Math.floor(n / 100)]} hundred${n % 100 ? ' and ' + inWords(n % 100) : ''}`;
+  if (n > 999999) return String(n); const r = n % 1000; return `${inWords(Math.floor(n / 1000))} thousand${r ? (r < 100 ? ' and ' : ' ') + inWords(r) : ''}`;
+}
+const year = (y: string) => { const a = +y.slice(0, 2), b = +y.slice(2); return b ? `${inWords(a)} ${b < 10 ? 'oh ' : ''}${inWords(b)}` : a % 10 ? `${inWords(a)} hundred` : inWords(+y); };
+/** Turns on-screen shorthand into words that sound right. Three dots stay as a real pause. */
 export function spoken(text: string): string {
-  return text.replace(/▼/g, ' down').replace(/▲/g, ' up').replace(/◀/g, ' left').replace(/▶/g, ' right')
+  return text.replace(/\.{3,}/g, '…').replace(/▼/g, ' down').replace(/▲/g, ' up').replace(/◀/g, ' left').replace(/▶/g, ' right')
     .replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{FE0F}★]/gu, ' ')
-    .replace(/(\d)\s*cm\b/g, '$1 centimetres').replace(/(\d)\s*kg\b/g, '$1 kilos').replace(/(\d)\s*m\b/g, '$1 metres').replace(/(\d)\s*km\/h\b/g, '$1 kilometres an hour').replace(/(\d)\s*s\b/g, '$1 seconds').replace(/(\d)-(\d+)\s*g\b/g, '$1 to $2 grams')
+    .replace(/(\d),(\d{3})\b/g, '$1$2').replace(/\b(in|since|of) (1[5-9]\d\d|20\d\d)\b/g, (_, w, y) => `${w} ${year(y)}`)
+    .replace(/(\d)\s*cm\b/g, '$1 centimetres').replace(/(\d)\s*kg\b/g, '$1 kilos').replace(/(\d)\s*m\b/g, '$1 metres').replace(/(\d)\s*km\/h\b/g, '$1 kilometres an hour').replace(/(\d)\s*s\b/g, '$1 seconds').replace(/(\d)-(\d+)\s*g\b/g, '$1 to $2 grams').replace(/(\d)\s*lb\b/g, '$1 pound')
     .replace(/\+\s*(\d)/g, 'plus $1').replace(/\bXP\b/g, 'experience').replace(/(\d+)\/(\d+)/g, '$1 out of $2').replace(/\s*·\s*/g, '. ')
-    .replace(/\b[A-Z]{3,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\.\s*(?=[.!?])/g, '').replace(/\s+/g, ' ').trim();
+    .replace(/(\d+)\.(\d+)/g, (_, a, b) => `${inWords(+a)} point ${[...(b as string).replace(/0+$/, '') || '0'].map((d) => ONES[+d]).join(' ')}`).replace(/\d+/g, (d) => inWords(+d))
+    .replace(/\bone (centimetre|kilometre|metre|kilo|second|gram|coin)s\b/g, 'one $1')
+    .replace(/\b[A-Z]{3,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\.\s*(?=[.!?…])/g, '').replace(/\s+([.,!?…])/g, '$1').replace(/\s+/g, ' ').trim();
+}
+
+export interface Phrase { text: string; pitch: number; rate: number; /** silence afterwards, in ms */ gap: number }
+/** Breaks a line into breaths. Questions rise, good news lifts, a trailing-off slows down, and no two phrases in a row sit on the same note. */
+export function phrases(line: string, alert = false): Phrase[] {
+  if (alert) return [{ text: line.replace(/…/g, '...'), pitch: 1.15, rate: 1.04, gap: 0 }];
+  const out: string[] = [];
+  for (const raw of line.match(/[^.!?…]+(?:[.!?]+|…|$)/g) ?? [line]) {
+    const t = raw.trim(); if (!/[a-z]/i.test(t)) continue;
+    /* a long sentence takes a breath at the comma nearest its middle */
+    const at = t.length > 72 ? [...t.matchAll(/,\s/g)].map((m) => m.index!).filter((i) => i > 16 && i < t.length - 16).sort((a, b) => Math.abs(a - t.length / 2) - Math.abs(b - t.length / 2))[0] : undefined;
+    if (at === undefined) out.push(t); else out.push(t.slice(0, at + 1), t.slice(at + 1).trim());
+  }
+  return out.map((t, i) => { const end = t.slice(-1), base = 1.08 + (i % 2 ? -.025 : .015);
+    return { text: t.replace(/…/g, '...'), pitch: Math.round((base + (end === '?' ? .07 : end === '!' ? .05 : end === '…' ? -.03 : 0)) * 1000) / 1000, rate: end === '…' ? .9 : end === '!' ? 1.01 : .97, gap: end === '…' ? 320 : end === ',' ? 90 : 190 }; });
 }
 
 /** Scores voices for naturalness: Aussie first, then neural, natural and online voices. */
@@ -68,7 +72,10 @@ function voiceScore(v: SpeechSynthesisVoice): number {
   if (/google/.test(name)) score += 30;
   if (/microsoft/.test(name)) score += 18;
   if (/siri/.test(name)) score += 25;
-  if (/compact|eloquence|espeak|festival|robot/.test(name)) score -= 60;
+  if (/network/.test(name)) score += 30; /* Android's better voices */
+  if (/compact|eloquence|espeak|festival|robot/.test(name)) score -= 80;
+  /* joke and old formant voices that some phones and Macs list as ordinary English */
+  if (/^(albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|fred|good news|grandma|grandpa|jester|junior|kathy|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox)\b/.test(name)) score -= 80;
   if (v.localService === false) score += 12;
   return score;
 }
@@ -84,7 +91,7 @@ export class Helper {
   /** Shows the words, whether or not the voice is on. */
   caption: (text: string, level: Level) => void = () => {};
   private queue: Line[] = []; private now: Line | null = null; private token = 0; private timer = 0; private ready = false;
-  private voice: SpeechSynthesisVoice | null = null; private recent = { text: '', at: -1e9 };
+  private voice: SpeechSynthesisVoice | null = null; private recent = { text: '', at: -1e9 }; private saying: SpeechSynthesisUtterance | null = null;
 
   constructor() {
     if (!this.synth) return;
@@ -104,7 +111,7 @@ export class Helper {
     if (!words) return;
     if (!now && level !== 'alert' && words === this.recent.text && t - this.recent.at < 4000) return; /* button mashing */
     this.recent = { text: words, at: t };
-    this.caption(show, level);
+    if (show) this.caption(show, level); /* an empty caption means the words are already on screen */
     if (!this.on || !this.synth || !this.ready) return;
     const line: Line = { text: words, show, level, at: t }, r = RANK[level];
     if (now || level === 'alert') { this.queue = []; this.play(line); return; }
@@ -118,22 +125,25 @@ export class Helper {
   stop(): void { this.queue = []; this.token++; this.now = null; clearTimeout(this.timer); this.synth?.cancel(); }
 
   private play(line: Line): void {
-    const s = this.synth!, mine = ++this.token, busy = s.speaking || s.pending;
+    const s = this.synth!, mine = ++this.token, busy = s.speaking || s.pending, alert = line.level === 'alert', parts = phrases(line.text, alert);
     clearTimeout(this.timer); this.now = line;
     if (busy) s.cancel();
-    /* some browsers drop a line that follows cancel() in the same breath */
-    this.timer = window.setTimeout(() => {
+    const speak = (i: number): void => {
       if (mine !== this.token) return;
-      const u = new SpeechSynthesisUtterance(line.text), rate = this.slow ? .78 : .98;
-      if (this.voice) u.voice = this.voice; u.lang = this.voice?.lang.replace('_', '-') ?? 'en-AU'; u.rate = line.level === 'alert' ? Math.max(.9, rate) : rate; u.pitch = line.level === 'alert' ? 1.12 : 1.05;
-      const done = () => { if (mine !== this.token) return; clearTimeout(this.timer); this.now = null; this.next(); };
-      u.onend = done; u.onerror = done; s.speak(u);
+      const p = parts[i]; if (!p) { this.now = null; this.next(); return; }
+      this.voice ??= bestVoice(this.voiceName);
+      const u = new SpeechSynthesisUtterance(p.text); u.rate = p.rate * (this.slow ? (alert ? .9 : .78) : 1); u.pitch = p.pitch;
+      if (this.voice) u.voice = this.voice; u.lang = this.voice?.lang.replace('_', '-') ?? 'en-AU';
+      const done = () => { if (mine !== this.token || u !== this.saying) return; this.saying = null; clearTimeout(this.timer); if (i + 1 < parts.length) this.timer = window.setTimeout(() => speak(i + 1), p.gap * (this.slow ? 1.5 : 1)); else speak(i + 1); };
+      this.saying = u; u.onend = done; u.onerror = done; s.speak(u);
       /* a phone that never reports the end must not silence the helper, or let lines overlap */
-      this.timer = window.setTimeout(() => { if (mine === this.token) { s.cancel(); done(); } }, 3000 + (line.text.length * 110) / u.rate);
-    }, busy ? 60 : 0);
+      this.timer = window.setTimeout(() => { if (mine === this.token && u === this.saying) { s.cancel(); done(); } }, 3000 + (p.text.length * 110) / u.rate);
+    };
+    /* some browsers drop a line that follows cancel() in the same breath */
+    this.timer = window.setTimeout(() => speak(0), busy ? 60 : 0);
   }
   private next(): void {
     const t = Date.now();
-    while (this.queue.length) { const q = this.queue.shift()!; if (q.level === 'info' && t - q.at > 6000) continue; this.caption(q.show, q.level); return this.play(q); }
+    while (this.queue.length) { const q = this.queue.shift()!; if (q.level === 'info' && t - q.at > 6000) continue; if (q.show) this.caption(q.show, q.level); return this.play(q); }
   }
 }

@@ -7,6 +7,8 @@ const listen = (page: Page) => page.addInitScript(() => {
   Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
   (window as any).speech = { log, overlaps: () => overlaps };
 });
+/** Lines are spoken a phrase at a time, so look at everything said as one string. */
+const all = async (p: Page) => (await heard(p)).join(' ');
 const heard = (p: Page) => p.evaluate(() => (window as any).speech.log.map((x: any) => x.text) as string[]);
 const land = (page: Page) => page.evaluate(() => {
   const g = (window as any).game; g.tank = false; const f = g.fight;
@@ -18,24 +20,24 @@ test('catch: cheer, then name and coins, with a picture and no overlap', async (
   const errors = await open(page);
   await page.click('#title'); await page.evaluate(() => { const g = (window as any).game; g.hookTank('Coral Trout', 'trophy'); }); await land(page);
   await expect(page.locator('.catch img.photo')).toBeVisible({ timeout: 60000 }); await expect(page.locator('#catchFish')).toBeHidden(); await expect(page.locator('.credit')).toContainText('CC BY 2.0'); await page.waitForTimeout(9000);
-  const said = await heard(page), i = said.findIndex((x) => /You caught a Coral Trout! \d+ centimetres long.*coins/.test(x));
-  expect(i).toBeGreaterThan(0); expect(said[i - 1]).toMatch(/!$/); expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0);
+  const said = await heard(page), i = said.indexOf('You caught a Coral Trout!');
+  expect(i).toBeGreaterThan(0); expect(said[i - 1]).toMatch(/!$/); expect(said.join(' ')).toMatch(/You caught a Coral Trout! [a-z-]+ (hundred and [a-z-]+ )?centimetres long\..*coins/); expect(await page.locator('.catch .fact').count()).toBe(1); /* first of its kind */ expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0);
   await page.screenshot({ path: 'test-results/catch-card.png' });
   const n = said.length; await page.click('#hearCatch'); await page.waitForTimeout(300); expect((await heard(page))[n]).toContain('Coral Trout');
   await page.click('[data-act="release"]'); await page.click('[data-app="journal"]'); await page.waitForTimeout(1200);
   await expect(page.locator('canvas[data-fish="Coral Trout"]:not([data-locked])')).toHaveCount(1); await expect(page.locator('canvas[data-locked]')).toHaveCount(20);
   await page.locator('.log').scrollIntoViewIfNeeded(); await page.screenshot({ path: 'test-results/collection.png' });
-  await page.locator('.log .ear').first().click(); await page.waitForTimeout(200); expect((await heard(page)).pop()).toContain('Coral Trout');
+  await page.locator('.log .ear').first().click(); await page.waitForTimeout(200); expect((await heard(page)).slice(-3).join(' ')).toContain('Coral Trout');
   expect(errors).toEqual([]);
 });
 
 test('shop and map read aloud; silent when off; one hint per idle spell', async ({ page }) => {
   const errors = await open(page);
-  await page.click('#title'); await page.click('[data-app="shop"]'); await page.locator('.card', { hasText: 'Lucky Lure' }).locator('b').first().click(); await page.waitForTimeout(200);
-  expect((await heard(page)).pop()).toMatch(/Lucky Lure\. .*costs 150 coins\. You need 150 more/); await expect(page.locator('#appCaption')).toContainText('Lucky Lure');
+  await page.click('#title'); await page.click('[data-app="shop"]'); await page.locator('.card', { hasText: 'Lucky Lure' }).locator('b').first().click(); await page.waitForTimeout(9000);
+  expect(await all(page)).toMatch(/Lucky Lure\. .*costs one hundred and fifty coins\. You need one hundred and fifty more/); await expect(page.locator('#appCaption')).toContainText('Lucky Lure');
   await page.screenshot({ path: 'test-results/shop.png' });
-  await page.click('#close'); await page.click('[data-app="map"]'); await page.locator('.card', { hasText: 'Ross River' }).locator('button[disabled]').click({ force: true, noWaitAfter: true }).catch(() => {}); await page.locator('.card', { hasText: 'Ross River' }).locator('.ear').click(); await page.waitForTimeout(200);
-  expect((await heard(page)).pop()).toMatch(/Ross River\..*500 coins/);
+  await page.click('#close'); await page.click('[data-app="map"]'); await page.locator('.card', { hasText: 'Ross River' }).locator('button[disabled]').click({ force: true, noWaitAfter: true }).catch(() => {}); await page.locator('.card', { hasText: 'Ross River' }).locator('.ear').click(); await page.waitForTimeout(9000);
+  expect(await all(page)).toMatch(/Ross River\..*five hundred coins/);
   await page.click('#close'); await page.waitForTimeout(46000);
   expect((await heard(page)).filter((x) => x === 'Hold the big button to cast!')).toHaveLength(1); await expect(page.locator('#status')).toHaveText('Hold the big button to cast!');
   await page.click('[data-app="settings"]'); await page.selectOption('#speed95', 'slow'); await page.uncheck('[data-set="voice"]'); await page.waitForTimeout(300); const quiet = (await heard(page)).length;

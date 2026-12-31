@@ -15,7 +15,9 @@ export function migrate(raw: unknown, now: number): SaveData | null {
   const l = raw.levels;
   out.levels = { rod: num(l.rod), bait: num(l.bait), auto: num(l.auto), luck: num(l.luck ?? l.lure) };
   out.unlocked = { pond: true, ...(isObj(raw.unlocked) ? raw.unlocked : {}) };
-  out.settings = { ...f.settings, ...(isObj(raw.settings) ? raw.settings : {}) };
+  const set: Obj = isObj(raw.settings) ? raw.settings : {};
+  /* a player who had turned sound off should not be surprised by background noise after an update */
+  out.settings = { ...f.settings, ambience: set.sound !== false, ...set, volume: typeof set.volume === 'number' && set.volume >= 0 && set.volume <= 1 ? set.volume : f.settings.volume };
   out.rig = { ...f.rig, ...(isObj(raw.rig) ? raw.rig : isObj(raw.prep) ? raw.prep : {}) };
   out.skills = { ...f.skills, ...(isObj(raw.skills) ? raw.skills : {}) };
   out.best = isObj(raw.best) ? raw.best : {};
