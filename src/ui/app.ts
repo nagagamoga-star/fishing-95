@@ -6,6 +6,7 @@ import { writeSave } from '../persist/store';
 import { Sound } from '../audio/sound';
 import { CHEERS, Helper } from '../audio/helper';
 import { species } from '../data/fish';
+import { photoOf } from '../data/photos';
 import { thumb } from '../render/portrait';
 import { PondScene } from '../render/PondScene';
 import { APPS, RESET_CONFIRM, renderWindow, type AppId } from './windows';
@@ -62,7 +63,12 @@ export function startApp(root: HTMLElement, game: Game): void {
   const paintPictures = () => {
     cancelAnimationFrame(painting);
     const todo = [...document.querySelectorAll<HTMLCanvasElement>('#appBody canvas[data-fish]')];
-    const step = () => { for (const c of todo.splice(0, 2)) { const t = thumb(species(c.dataset.fish!), c.dataset.locked !== undefined); c.width = t.width; c.height = t.height; c.getContext('2d')!.drawImage(t, 0, 0); } if (todo.length) painting = requestAnimationFrame(step); };
+    const step = () => { for (const c of todo.splice(0, 2)) {
+      const locked = c.dataset.locked !== undefined, t = thumb(species(c.dataset.fish!), locked), g = c.getContext('2d')!; c.width = t.width; c.height = t.height; g.drawImage(t, 0, 0);
+      /* a caught fish shows its real photo; the drawing stays if the photo cannot load */
+      const p = locked ? null : photoOf(c.dataset.fish!); if (!p) continue;
+      const img = new Image(); img.onload = () => { const k = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k; g.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h); }; img.src = p.src;
+    } if (todo.length) painting = requestAnimationFrame(step); };
     step();
   };
   const hear = (el: HTMLElement) => helper.say(el.dataset.say!, 'result', true);
@@ -103,9 +109,10 @@ export function startApp(root: HTMLElement, game: Game): void {
   root.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.rig) { const k = t.dataset.rig as keyof Rig; game.setRig(k, t.value as never); fillRigs(); save(); const now = game.save.rig[k] as string, row = RIGS.find((r) => r[0] === k)!; helper.say(`${row[1]}: ${row[2][now]!.name}.${k === 'tech' ? ' ' + TECH[game.save.rig.tech].help : ''}`, 'info', true); }
-    if (t.dataset.set) { (game.save.settings as Record<string, boolean>)[t.dataset.set] = t.checked; save();
+    if (t.dataset.set) { game.save.settings[t.dataset.set as 'sound'] = t.checked; save();
       if (t.dataset.set === 'voice') { helper.on = t.checked; if (t.checked) helper.say('Voice help is on.', 'result', true); else { helper.stop(); helper.caption('Voice help is off.', 'info'); } }
       else helper.say(`${{ sound: 'Sound', assist: 'Assisted fishing', motion: 'Water animation' }[t.dataset.set as 'sound']} ${t.checked ? 'on' : 'off'}.`, 'info', true); }
+    if (t.id === 'voice95') { game.save.settings.voiceName = t.value; helper.setVoice(t.value); save(); helper.say("G'day! This is my new voice. How do I sound?", 'result', true); }
     if (t.id === 'speed95') { game.save.settings.slow = helper.slow = t.value === 'slow'; save(); helper.say(helper.slow ? 'I will talk slowly.' : 'I will talk at normal speed.', 'result', true); }
   });
   root.addEventListener('click', (e) => {
@@ -150,13 +157,16 @@ export function startApp(root: HTMLElement, game: Game): void {
   const card = () => {
     const c = game.lastCatch!;
     const metre = c.fish.name === 'Barramundi' && c.fish.cm >= 100;
-    $('card').innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? '🏆 METRE BARRA' : c.firstEver ? '✨ New species' : '🎉 Landed'}</span></div><div class="body"><div class="cheer">${cheer}</div><canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
+    const shot = photoOf(c.fish.name);
+    $('card').innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? '🏆 METRE BARRA' : c.firstEver ? '✨ New species' : '🎉 Landed'}</span></div><div class="body"><div class="cheer">${cheer}</div>${shot ? `<img class="photo" src="${shot.src}" alt="Photo of a ${shot.of}"><div class="credit">Photo${shot.standIn ? ` of a real ${shot.of}` : ''}: ${shot.by}, ${shot.licence}</div>` : ''}<canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
 <b class="name">${c.fish.name}</b><div class="size">${c.fish.cm} cm · ${c.fish.kg < 1 ? c.fish.kg.toFixed(2) : c.fish.kg.toFixed(1)} kg${c.tank ? '' : ` · 🪙 ${c.verdict.keep ? c.value : Math.round(c.value * .8)}`}</div><div class="muted">${c.fish.label} · ${c.secs}s · ${c.jumps} jumps · ${c.runs} runs · peak ${c.peak.toFixed(1)} kg${c.record ? ' · ⭐ personal best' : ''}</div>
 <p>${c.tank ? 'Test tank: not recorded.' : c.verdict.why}</p>${c.tank ? '<button data-act="release">OK</button>' : `<div class="row">${c.verdict.keep ? `<button data-act="keep">Keep · ${c.value}</button>` : ''}<button data-act="release">Release · ${Math.round(c.value * .8)} + XP</button></div>`}</div></div>`;
     const size = `${c.fish.cm} cm`, pay = Math.round(c.value * .8), line = `You caught ${/^The /.test(c.fish.name) ? '' : /^[AEIOU]/.test(c.fish.name) ? 'an ' : 'a '}${c.fish.name}! ${size} long. ${c.tank ? '' : c.verdict.keep ? `Keep it for ${c.value} coins, or let it go for ${pay} coins.` : `${c.verdict.why} You get ${pay} coins.`}`;
     const again = document.createElement('button'); again.textContent = '🔊'; again.setAttribute('aria-label', 'Hear it again'); again.dataset.hear = ''; again.id = 'hearCatch';
     const box = $('card').querySelector<HTMLElement>('.catch')!; box.dataset.say = line; box.querySelector('.titlebar')!.append(again);
     helper.say(line, 'result', false, `${c.fish.name}, ${size}.`); waiting = false; news.splice(0).forEach((n) => helper.say(n, 'result'));
+    const photo = $('card').querySelector<HTMLImageElement>('img.photo');
+    if (photo) { photo.onload = () => ($('catchFish').hidden = true); photo.onerror = () => { photo.nextElementSibling?.remove(); photo.remove(); }; }
     scene.showCard($<HTMLCanvasElement>('catchFish'), c.fish.name);
   };
 
@@ -216,7 +226,7 @@ export function startApp(root: HTMLElement, game: Game): void {
   let last = performance.now(), raf = 0;
   const loop = (now: number) => {
     const dt = Math.min(.25, (now - last) / 1000); last = now;
-    sound.enabled = game.save.settings.sound; helper.on = game.save.settings.voice; helper.slow = !!game.save.settings.slow;
+    sound.enabled = game.save.settings.sound; helper.on = game.save.settings.voice; helper.slow = !!game.save.settings.slow; helper.setVoice(game.save.settings.voiceName ?? '');
     $('status').setAttribute('aria-live', helper.on ? 'off' : 'polite');
     /* the world pauses while another window is on top */
     if (open === 'fish') game.update(dt);

@@ -15,10 +15,37 @@ export class Deck {
   }
 }
 export const CHEERS = {
-  catch: new Deck(['Yes! You got one!', 'Great catch!', 'Wow, look at that one!', 'Nice fishing!', 'You did it!', 'Woo hoo! Fish on the deck!', 'Beautiful! Well done!']),
-  big: new Deck(['WOW! What a fish!', 'Oh my goodness, that is amazing!', 'Incredible! You are a fishing legend!', 'Whoa! Everybody look at this one!']),
-  best: new Deck(['That is your biggest one ever!', 'A new personal best! Fantastic!', 'You beat your own record!']),
-  miss: new Deck(['So close! Try again.', 'Nearly had it! Have another go.', 'Good try! The next one is yours.', 'It got away this time. Cast again!', 'Unlucky! You are getting better.']),
+  catch: new Deck([
+    "Yes! You got one!",
+    "Great catch, well done!",
+    "Wow... look at that one!",
+    "Nice fishing, mate!",
+    "You did it! Beautiful fish!",
+    "Woo hoo! Fish on the deck!",
+    "Beautiful! Well done, you!",
+    "Got him! Lovely work!",
+    "Yes! That's the way!"
+  ]),
+  big: new Deck([
+    "Wow! What a fish!",
+    "Oh my goodness... that is amazing!",
+    "Incredible! You are a fishing legend!",
+    "Whoa! Everybody, look at this one!",
+    "Unbelievable! What a beauty!"
+  ]),
+  best: new Deck([
+    "That is your biggest one ever!",
+    "A new personal best! Fantastic!",
+    "You beat your own record!"
+  ]),
+  miss: new Deck([
+    "So close! Try again.",
+    "Nearly had it! Have another go.",
+    "Good try! The next one is yours.",
+    "It got away this time... cast again!",
+    "Unlucky! You are getting better, though.",
+    "Ah, sneaky fish! One more cast."
+  ])
 };
 
 /** Turns on-screen shorthand into words that sound right. */
@@ -30,8 +57,30 @@ export function spoken(text: string): string {
     .replace(/\b[A-Z]{3,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\.\s*(?=[.!?])/g, '').replace(/\s+/g, ' ').trim();
 }
 
+/** Scores voices for naturalness: Aussie first, then neural, natural and online voices. */
+function voiceScore(v: SpeechSynthesisVoice): number {
+  const lang = (v.lang || '').replace('_', '-').toLowerCase(), name = (v.name || '').toLowerCase();
+  if (!lang.startsWith('en')) return -1;
+  let score = ({ 'en-au': 100, 'en-nz': 60, 'en-gb': 55, 'en-us': 35 } as Record<string, number>)[lang] ?? 20;
+  if (/natural|neural/.test(name)) score += 60;
+  if (/online/.test(name)) score += 45;
+  if (/premium|enhanced/.test(name)) score += 35;
+  if (/google/.test(name)) score += 30;
+  if (/microsoft/.test(name)) score += 18;
+  if (/siri/.test(name)) score += 25;
+  if (/compact|eloquence|espeak|festival|robot/.test(name)) score -= 60;
+  if (v.localService === false) score += 12;
+  return score;
+}
+/** The device's English voices, most natural first. */
+export function englishVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  return window.speechSynthesis.getVoices().filter((v) => voiceScore(v) >= 0).sort((a, b) => voiceScore(b) - voiceScore(a));
+}
+function bestVoice(name: string): SpeechSynthesisVoice | null { const list = englishVoices(); return list.find((v) => v.name === name) ?? list[0] ?? null; }
+
 export class Helper {
-  on = true; slow = false;
+  on = true; slow = false; private voiceName = '';
   /** Shows the words, whether or not the voice is on. */
   caption: (text: string, level: Level) => void = () => {};
   private queue: Line[] = []; private now: Line | null = null; private token = 0; private timer = 0; private ready = false;
@@ -39,11 +88,13 @@ export class Helper {
 
   constructor() {
     if (!this.synth) return;
-    const pick = () => { const v = this.synth!.getVoices(), tag = (x: SpeechSynthesisVoice) => x.lang.replace('_', '-').toLowerCase(); this.voice = v.find((x) => tag(x) === 'en-au') ?? v.find((x) => tag(x) === 'en-gb') ?? v.find((x) => tag(x).startsWith('en')) ?? null; };
+    const pick = () => { this.voice = bestVoice(this.voiceName); };
     pick(); this.synth.addEventListener?.('voiceschanged', pick);
   }
   private get synth(): SpeechSynthesis | null { return typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null; }
   get talking(): boolean { return !!this.now || this.queue.length > 0; }
+  /** Remembers the player's choice; an empty name means the best one found. */
+  setVoice(name: string): void { if (name === this.voiceName) return; this.voiceName = name; this.voice = bestVoice(name); }
   /** Browsers only allow speech after a tap. */
   unlock(): void { this.ready = true; }
 
@@ -73,8 +124,8 @@ export class Helper {
     /* some browsers drop a line that follows cancel() in the same breath */
     this.timer = window.setTimeout(() => {
       if (mine !== this.token) return;
-      const u = new SpeechSynthesisUtterance(line.text), rate = this.slow ? .7 : .98;
-      if (this.voice) u.voice = this.voice; u.lang = this.voice?.lang.replace('_', '-') ?? 'en-AU'; u.rate = line.level === 'alert' ? Math.max(.9, rate) : rate; u.pitch = 1.15;
+      const u = new SpeechSynthesisUtterance(line.text), rate = this.slow ? .78 : .98;
+      if (this.voice) u.voice = this.voice; u.lang = this.voice?.lang.replace('_', '-') ?? 'en-AU'; u.rate = line.level === 'alert' ? Math.max(.9, rate) : rate; u.pitch = line.level === 'alert' ? 1.12 : 1.05;
       const done = () => { if (mine !== this.token) return; clearTimeout(this.timer); this.now = null; this.next(); };
       u.onend = done; u.onerror = done; s.speak(u);
       /* a phone that never reports the end must not silence the helper, or let lines overlap */

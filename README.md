@@ -7,8 +7,21 @@ the net. Complete the fish collection, unlock new spots, and earn coins.
 **Play:** https://nagagamoga-star.github.io/fishing-95/
 
 Progress saves in your browser's local storage (older saves are upgraded
-automatically). No build step and no dependencies — plain HTML, CSS and
-JavaScript in a single `index.html` (fish photos embedded as data URIs).
+automatically). The game ships as one self-contained `index.html` with no
+external files (fish photos embedded as data URIs).
+
+## Changing the game
+
+**Do not edit `index.html` by hand.** It is generated from `src/`, and the deploy
+stops if the two do not match.
+
+    npm ci
+    npm run dev        # local play
+    npm test           # game tests
+    npm run build      # regenerate index.html, then commit it with src/
+    npm run e2e        # browser tests (after: npx playwright install chromium)
+
+Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
 ## Version 3.2
 
@@ -19,7 +32,8 @@ JavaScript in a single `index.html` (fish photos embedded as data URIs).
   see [assets/fish/CREDITS.md](assets/fish/CREDITS.md) for authors and
   licences. Photos are embedded in `index.html` as base64 data URIs
   (512px, JPEG q72) so the single file works anywhere. If a photo fails
-  to load, the drawn art shows instead.
+  to load, the drawn art shows instead. Each photo shows its photographer and
+  licence, with full credits in the Guide.
 - **More natural helper voice:** the voice picker in Settings lists your
   device's English voices, best first (Australian and natural/neural voices
   preferred), and remembers your choice. Calmer pitch and pacing, more
@@ -57,5 +71,3 @@ JavaScript in a single `index.html` (fish photos embedded as data URIs).
 
 - **v2.0 line:** more effects and a 3D version (the 3.x realistic scene
   came first).
-
-<!-- Pages redeploy trigger 2026-12-31 -->

@@ -6,6 +6,8 @@ import { LOCATIONS, VESSELS, type Vessel } from '../data/locations';
 import { RULES, RULE_LINKS, RULES_CHECKED } from '../data/rules';
 import { ACHIEVEMENTS, CHALLENGES, LEGENDS, mastery, xpForLevel, type Goal } from '../data/progression';
 import { TECH } from '../data/tackle';
+import { PHOTOS } from '../data/photos';
+import { englishVoices } from '../audio/helper';
 import { moonName } from '../sim/environment';
 
 export const APPS = { fish: ['🎣', 'Fishing'], map: ['🗺️', 'Map'], shop: ['🛒', 'Tackle Shop'], journal: ['📖', 'Journal'], career: ['🏆', 'Career'], guide: ['📚', 'Guide'], settings: ['⚙️', 'Settings'] } as const;
@@ -17,6 +19,12 @@ const say = (text: string) => `data-say="${esc(text)}"`;
 const ear = (what: string) => `<button class="ear" data-hear aria-label="Hear about ${esc(what)}">🔊</button>`;
 const picture = (name: string, locked: boolean) => `<canvas class="pic" data-fish="${esc(name)}" ${locked ? 'data-locked' : ''} role="img" aria-label="${locked ? 'Undiscovered fish' : esc(name)}"></canvas>`;
 const price = (cost: number, coins: number) => `It costs ${cost} coins. ${coins >= cost ? 'You have enough.' : `You need ${cost - coins} more.`}`;
+function voiceOptions(chosen = ''): string {
+  const list = englishVoices(); if (!list.length) return '<option value="">Default voice</option>';
+  const now = list.some((v) => v.name === chosen) ? chosen : list[0]!.name;
+  return list.map((v) => `<option value="${esc(v.name)}" ${v.name === now ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+}
+const link = (url: string, text: string) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text);
 const clockText = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
 export function renderWindow(id: Exclude<AppId, 'fish'>, g: Game): string {
@@ -52,9 +60,10 @@ export function renderWindow(id: Exclude<AppId, 'fish'>, g: Game): string {
 <h3>Techniques</h3>${Object.values(TECH).map((t) => `<div class="entry"><b>${t.name}</b> · ${t.help}</div>`).join('')}
 <h3>Queensland east coast rules used here</h3><p class="muted">Simplified, checked ${RULES_CHECKED}, tidal waters only. Rules change: check the official pages before you fish.</p>
 ${Object.entries(RULES).map(([n, r]) => `<div class="entry"><b>${n}</b> · ${r.min ? 'min ' + r.min + ' cm' : 'no minimum'}${r.max ? ', max ' + r.max + ' cm' : ''} · limit ${r.bag}${r.closed ? ' · has closed seasons' + (r.closed(g.env.date) ? ' <b>(closed now)</b>' : '') : ''}</div>`).join('')}
-<ul>${RULE_LINKS.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul>`;
+<ul>${RULE_LINKS.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul>
+<h3>Photo credits</h3><p class="muted">Real fish photos from Wikimedia Commons, made smaller to fit the game.</p>${Object.entries(PHOTOS).map(([n, p]) => `<div class="entry"><b>${n}</b> · ${link(p.page, p.by)} · ${link(p.licenceUrl, p.licence)}</div>`).join('')}`;
   const box = (k: keyof typeof s.settings, label: string) => `<label class="entry"><input type="checkbox" data-set="${k}" ${s.settings[k] ? 'checked' : ''}> ${label}</label>`;
-  return box('sound', 'Sound') + box('voice', 'Voice help: cheers, reads things aloud and gives hints') + `<label class="entry">Speaking speed <select id="speed95"><option value="normal" ${s.settings.slow ? '' : 'selected'}>Normal</option><option value="slow" ${s.settings.slow ? 'selected' : ''}>Slow</option></select> <button data-act="voicetest">🔊 Try it</button></label>` + box('assist', 'Assisted fishing: hints, longer strike window, drag guard') + box('motion', 'Water animation (your device reduced-motion setting also applies)') +
+  return box('sound', 'Sound') + box('voice', 'Voice help: cheers, reads things aloud and gives hints') + `<label class="entry">Speaking speed <select id="speed95"><option value="normal" ${s.settings.slow ? '' : 'selected'}>Normal</option><option value="slow" ${s.settings.slow ? 'selected' : ''}>Slow</option></select> <button data-act="voicetest">🔊 Try it</button></label><label class="entry">Helper voice <select id="voice95">${voiceOptions(s.settings.voiceName)}</select></label>` + box('assist', 'Assisted fishing: hints, longer strike window, drag guard') + box('motion', 'Water animation (your device reduced-motion setting also applies)') +
     `<h3>Test tank</h3><p class="muted">Fight any species. Nothing is recorded or paid.</p><select id="tankFish">${SPECIES.map((x) => `<option ${x.name === 'Barramundi' ? 'selected' : ''}>${x.name}</option>`).join('')}</select> <select id="tankSize"><option value="average">Average</option><option value="large">Large</option><option value="trophy" selected>Trophy</option></select> ${btn('tank', '', 'Hook one')}
 <h3>Save</h3><p class="muted">Stored in this browser. Older saves are upgraded and left in place.</p>${btn('reset', '', 'Reset game')}`;
 }

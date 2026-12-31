@@ -29,7 +29,9 @@ button.wide { width:100%; }
 #stage { position:relative; height:min(44vh,400px); min-height:270px; overflow:hidden; touch-action:manipulation; }
 #card { position:fixed; inset:0 0 52px; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:8; }
 .catch { pointer-events:auto; width:min(400px,96vw); max-height:100%; overflow:auto; text-align:center; font-size:14px; }
-.catch canvas { width:100%; aspect-ratio:360/192; display:block; margin:0 auto 6px; border:2px solid; border-color:var(--shadow) var(--light) var(--light) var(--shadow); }
+.catch canvas, .catch img.photo { width:100%; aspect-ratio:360/192; display:block; margin:0 auto 6px; border:2px solid; border-color:var(--shadow) var(--light) var(--light) var(--shadow); }
+.catch img.photo { object-fit:cover; background:#2b7793; }
+.catch .credit { font-size:11px; color:var(--muted); margin:-2px 0 6px; }
 .catch .cheer { font-size:18px; font-weight:bold; color:var(--title); }
 .catch .name { font-size:24px; font-weight:bold; display:block; line-height:1.2; }
 .catch .size { font-size:17px; }

@@ -17,7 +17,7 @@ const open = async (page: Page) => { const errors: string[] = []; page.on('pagee
 test('catch: cheer, then name and coins, with a picture and no overlap', async ({ page }) => {
   const errors = await open(page);
   await page.click('#title'); await page.evaluate(() => { const g = (window as any).game; g.hookTank('Coral Trout', 'trophy'); }); await land(page);
-  await expect(page.locator('.catch #catchFish')).toBeVisible({ timeout: 60000 }); await page.waitForTimeout(9000);
+  await expect(page.locator('.catch img.photo')).toBeVisible({ timeout: 60000 }); await expect(page.locator('#catchFish')).toBeHidden(); await expect(page.locator('.credit')).toContainText('CC BY 2.0'); await page.waitForTimeout(9000);
   const said = await heard(page), i = said.findIndex((x) => /You caught a Coral Trout! \d+ centimetres long.*coins/.test(x));
   expect(i).toBeGreaterThan(0); expect(said[i - 1]).toMatch(/!$/); expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0);
   await page.screenshot({ path: 'test-results/catch-card.png' });
