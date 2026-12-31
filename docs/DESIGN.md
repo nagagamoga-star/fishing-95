@@ -21,4 +21,11 @@ windows open full screen and pause the water.
 Everything decorative stops with reduced motion.
 
 **Audio.** Water and wind beds scale with conditions; birds by day, insects by night;
-drag and reel clicks during a fight; a heartbeat for big fish. Sound and voice toggle separately.
+drag and reel clicks during a fight; a heartbeat for big fish. Sound and Voice help toggle separately.
+
+**Voice help.** One line at a time: bite alert, then results, then information, then hints.
+Every spoken line is also shown as text. Cheers never repeat until the whole set has been used.
+Misses get encouragement, never teasing.
+
+**Fish portraits.** One painter in `src/render/portrait.ts` with a row of shape, fins, colour and
+markings per species. Fictional fish glow; real ones follow their field marks.

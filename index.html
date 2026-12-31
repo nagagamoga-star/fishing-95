@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fishing 95 V3.0.1</title>
+<title>Fishing 95 V3.1</title>
 <link rel="icon" href="data:,">
   <style>
 /* Design tokens: see docs/DESIGN.md */
@@ -35,10 +35,21 @@ button.wide { width:100%; }
 #fishWin, .app { max-width:760px; margin:0 auto; }
 .hudline { display:flex; flex-wrap:wrap; gap:2px 10px; padding:4px 8px; font-size:12px; }
 #stage { position:relative; height:min(44vh,400px); min-height:270px; overflow:hidden; touch-action:manipulation; }
-#card { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:2; }
-.catch { pointer-events:auto; width:min(300px,94%); max-height:100%; overflow:auto; text-align:center; }
-.catch canvas { width:100%; aspect-ratio:260/104; display:block; margin:0 auto 4px; }
-.status { padding:6px 8px; min-height:36px; margin-bottom:8px; }
+#card { position:fixed; inset:0 0 52px; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:8; }
+.catch { pointer-events:auto; width:min(400px,96vw); max-height:100%; overflow:auto; text-align:center; font-size:14px; }
+.catch canvas { width:100%; aspect-ratio:360/192; display:block; margin:0 auto 6px; border:2px solid; border-color:var(--shadow) var(--light) var(--light) var(--shadow); }
+.catch .cheer { font-size:18px; font-weight:bold; color:var(--title); }
+.catch .name { font-size:24px; font-weight:bold; display:block; line-height:1.2; }
+.catch .size { font-size:17px; }
+.catch .row { justify-content:center; } .catch .row button { flex:1; font-weight:bold; min-height:48px; }
+.catch p { margin-top:4px; }
+/* read-aloud: tap a card, or its speaker */
+[data-say] { cursor:pointer; }
+.card [disabled] { pointer-events:none; }
+.card .ear, .entry .ear { float:right; width:40px; min-height:40px; margin:0 0 4px 6px; padding:2px; font-size:18px; }
+.pic { width:100%; aspect-ratio:360/192; display:block; margin-bottom:6px; background:#7b929b; }
+#appCaption { margin:0 8px 8px; padding:6px 8px; font-size:16px; font-weight:bold; min-height:34px; background:#ffffe1; border:1px solid #000; }
+.status { padding:6px 8px; min-height:52px; margin-bottom:8px; font-size:16px; font-weight:bold; line-height:1.25; }
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
 .grow { flex:1; }
 .slide { flex:1; min-width:130px; display:block; font-size:12px; margin-top:4px; }
@@ -1427,9 +1438,9 @@ var RULE_LINKS = [
 	["Freshwater limits (not modelled here)", "https://www.qld.gov.au/recreation/activities/boating-fishing/rec-fishing/rules/limits-fresh"]
 ];
 var md = (d) => (d.getMonth() + 1) * 100 + d.getDate();
-var between = (d, year, a, b) => d.getFullYear() === year && md(d) >= a && md(d) <= b;
-var reefClosure = (d) => between(d, 2026, 1008, 1012) || between(d, 2026, 1106, 1110) || between(d, 2027, 1026, 1030) || between(d, 2027, 1125, 1129);
-var mackerelClosure = (d) => between(d, 2026, 1008, 1029) || between(d, 2026, 1106, 1127) || between(d, 2027, 1026, 1116) || between(d, 2027, 1125, 1216);
+var between$1 = (d, year, a, b) => d.getFullYear() === year && md(d) >= a && md(d) <= b;
+var reefClosure = (d) => between$1(d, 2026, 1008, 1012) || between$1(d, 2026, 1106, 1110) || between$1(d, 2027, 1026, 1030) || between$1(d, 2027, 1125, 1129);
+var mackerelClosure = (d) => between$1(d, 2026, 1008, 1029) || between$1(d, 2026, 1106, 1127) || between$1(d, 2027, 1026, 1116) || between$1(d, 2027, 1125, 1216);
 var RULES = {
 	Barramundi: {
 		min: 58,
@@ -2625,7 +2636,6 @@ var Sound = class {
 	birdAt = 2;
 	beatAt = 0;
 	enabled = true;
-	voice = true;
 	unlock() {
 		if (!this.ctx) {
 			const AC = window.AudioContext ?? window.webkitAudioContext;
@@ -2684,14 +2694,7 @@ var Sound = class {
 		s.connect(f).connect(g).connect(this.master);
 		s.start();
 	}
-	speak(text) {
-		if (!this.voice || !("speechSynthesis" in window)) return;
-		speechSynthesis.cancel();
-		const u = new SpeechSynthesisUtterance(text);
-		u.lang = "en-AU";
-		speechSynthesis.speak(u);
-	}
-	event(type, text, big) {
+	event(type, big) {
 		if (type === "cast") this.noise(.4, 500, 2400, .18);
 		else if (type === "splash" || type === "fight:jump" || type === "fight:surge") this.noise(type === "fight:jump" ? .55 : .3, 1400, 250, .3);
 		else if (type === "boil") this.noise(.2, 900, 300, .1);
@@ -2701,27 +2704,22 @@ var Sound = class {
 		} else if (type === "strike") {
 			this.tone(880, .09, "square");
 			this.tone(1318, .14, "square", .12, .1);
-			this.speak("Strike!");
 		} else if (type === "twitch") this.tone(500, .05, "square", .05);
-		else if (type === "hooked") this.speak(big ? "Big fish! Hold on!" : "Fish on!");
 		else if (type === "coin") {
 			this.tone(1568, .09);
 			this.tone(2093, .2, "sine", .12, .08);
 		} else if (type === "lost") this.tone(300, .4, "triangle", .15, 0, 120);
-		else if (type === "landed" || type === "achievement" || type === "level" || type === "unlock") {
-			(big ? [
-				523,
-				659,
-				784,
-				1047,
-				1319
-			] : [
-				523,
-				659,
-				784
-			]).forEach((n, i) => this.tone(n, .25, "triangle", .14, i * .11));
-			if (type === "landed" && text) this.speak(text);
-		}
+		else if (type === "landed" || type === "achievement" || type === "level" || type === "unlock") (big ? [
+			523,
+			659,
+			784,
+			1047,
+			1319
+		] : [
+			523,
+			659,
+			784
+		]).forEach((n, i) => this.tone(n, .25, "triangle", .14, i * .11));
 	}
 	/** Layered ambience plus reel, drag, birds, insects and the big-fish heartbeat. */
 	frame(g, dt) {
@@ -2753,6 +2751,180 @@ var Sound = class {
 			this.beatAt = now;
 			this.tone(62, .14, "sine", .3);
 			this.tone(55, .16, "sine", .22, .16);
+		}
+	}
+};
+// src/audio/helper.ts
+var RANK = {
+	alert: 3,
+	result: 2,
+	info: 1,
+	hint: 0
+};
+/** Lines shuffled like a deck, so nothing repeats until all have been heard. */
+var Deck = class {
+	lines;
+	rnd;
+	left = [];
+	last = "";
+	constructor(lines, rnd = Math.random) {
+		this.lines = lines;
+		this.rnd = rnd;
+	}
+	next() {
+		if (!this.left.length) this.left = this.lines.slice();
+		let i = Math.floor(this.rnd() * this.left.length);
+		if (this.left[i] === this.last && this.left.length > 1) i = (i + 1) % this.left.length;
+		return this.last = this.left.splice(i, 1)[0];
+	}
+};
+var CHEERS = {
+	catch: new Deck([
+		"Yes! You got one!",
+		"Great catch!",
+		"Wow, look at that one!",
+		"Nice fishing!",
+		"You did it!",
+		"Woo hoo! Fish on the deck!",
+		"Beautiful! Well done!"
+	]),
+	big: new Deck([
+		"WOW! What a fish!",
+		"Oh my goodness, that is amazing!",
+		"Incredible! You are a fishing legend!",
+		"Whoa! Everybody look at this one!"
+	]),
+	best: new Deck([
+		"That is your biggest one ever!",
+		"A new personal best! Fantastic!",
+		"You beat your own record!"
+	]),
+	miss: new Deck([
+		"So close! Try again.",
+		"Nearly had it! Have another go.",
+		"Good try! The next one is yours.",
+		"It got away this time. Cast again!",
+		"Unlucky! You are getting better."
+	])
+};
+/** Turns on-screen shorthand into words that sound right. */
+function spoken(text) {
+	return text.replace(/▼/g, " down").replace(/▲/g, " up").replace(/◀/g, " left").replace(/▶/g, " right").replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{2BFF}\u{FE0F}★]/gu, " ").replace(/(\d)\s*cm\b/g, "$1 centimetres").replace(/(\d)\s*kg\b/g, "$1 kilos").replace(/(\d)\s*m\b/g, "$1 metres").replace(/(\d)\s*km\/h\b/g, "$1 kilometres an hour").replace(/(\d)\s*s\b/g, "$1 seconds").replace(/(\d)-(\d+)\s*g\b/g, "$1 to $2 grams").replace(/\+\s*(\d)/g, "plus $1").replace(/\bXP\b/g, "experience").replace(/(\d+)\/(\d+)/g, "$1 out of $2").replace(/\s*·\s*/g, ". ").replace(/\b[A-Z]{3,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\.\s*(?=[.!?])/g, "").replace(/\s+/g, " ").trim();
+}
+var Helper = class {
+	on = true;
+	slow = false;
+	/** Shows the words, whether or not the voice is on. */
+	caption = () => {};
+	queue = [];
+	now = null;
+	token = 0;
+	timer = 0;
+	ready = false;
+	voice = null;
+	recent = {
+		text: "",
+		at: -1e9
+	};
+	constructor() {
+		if (!this.synth) return;
+		const pick = () => {
+			const v = this.synth.getVoices(), tag = (x) => x.lang.replace("_", "-").toLowerCase();
+			this.voice = v.find((x) => tag(x) === "en-au") ?? v.find((x) => tag(x) === "en-gb") ?? v.find((x) => tag(x).startsWith("en")) ?? null;
+		};
+		pick();
+		this.synth.addEventListener?.("voiceschanged", pick);
+	}
+	get synth() {
+		return typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null;
+	}
+	get talking() {
+		return !!this.now || this.queue.length > 0;
+	}
+	/** Browsers only allow speech after a tap. */
+	unlock() {
+		this.ready = true;
+	}
+	/** `now` is for things the player asked to hear: it replaces whatever is being said. */
+	say(text, level = "info", now = false, show = text) {
+		const t = Date.now(), words = spoken(text);
+		if (!words) return;
+		if (!now && level !== "alert" && words === this.recent.text && t - this.recent.at < 4e3) return;
+		this.recent = {
+			text: words,
+			at: t
+		};
+		this.caption(show, level);
+		if (!this.on || !this.synth || !this.ready) return;
+		const line = {
+			text: words,
+			show,
+			level,
+			at: t
+		}, r = RANK[level];
+		if (now || level === "alert") {
+			this.queue = [];
+			this.play(line);
+			return;
+		}
+		if (!this.now) {
+			this.play(line);
+			return;
+		}
+		const cur = RANK[this.now.level];
+		if (level === "hint") return;
+		if (r > cur || r === cur && level === "info") {
+			this.queue = this.queue.filter((q) => RANK[q.level] >= r && q.level !== "info");
+			this.play(line);
+			return;
+		}
+		if (level === "info") this.queue = this.queue.filter((q) => q.level !== "info");
+		this.queue.push(line);
+		this.queue = this.queue.slice(-4);
+	}
+	stop() {
+		this.queue = [];
+		this.token++;
+		this.now = null;
+		clearTimeout(this.timer);
+		this.synth?.cancel();
+	}
+	play(line) {
+		const s = this.synth, mine = ++this.token, busy = s.speaking || s.pending;
+		clearTimeout(this.timer);
+		this.now = line;
+		if (busy) s.cancel();
+		this.timer = window.setTimeout(() => {
+			if (mine !== this.token) return;
+			const u = new SpeechSynthesisUtterance(line.text), rate = this.slow ? .7 : .98;
+			if (this.voice) u.voice = this.voice;
+			u.lang = this.voice?.lang.replace("_", "-") ?? "en-AU";
+			u.rate = line.level === "alert" ? Math.max(.9, rate) : rate;
+			u.pitch = 1.15;
+			const done = () => {
+				if (mine !== this.token) return;
+				clearTimeout(this.timer);
+				this.now = null;
+				this.next();
+			};
+			u.onend = done;
+			u.onerror = done;
+			s.speak(u);
+			this.timer = window.setTimeout(() => {
+				if (mine === this.token) {
+					s.cancel();
+					done();
+				}
+			}, 3e3 + line.text.length * 110 / u.rate);
+		}, busy ? 60 : 0);
+	}
+	next() {
+		const t = Date.now();
+		while (this.queue.length) {
+			const q = this.queue.shift();
+			if (q.level === "info" && t - q.at > 6e3) continue;
+			this.caption(q.show, q.level);
+			return this.play(q);
 		}
 	}
 };
@@ -2843,6 +3015,2192 @@ function relight(src, tint, amount, into) {
 	g.fillRect(0, 0, src.w, src.h);
 	g.globalCompositeOperation = "source-over";
 	return out;
+}
+var MID$1 = 244, PED$1 = 214;
+var deep = [
+	[0, .02],
+	[.05, .34],
+	[.12, .66],
+	[.22, .93],
+	[.34, 1],
+	[.5, .95],
+	[.68, .7],
+	[.84, .36],
+	[.94, .23],
+	[1, .23]
+];
+var deepB = [
+	[0, .06],
+	[.08, .34],
+	[.2, .68],
+	[.36, .86],
+	[.54, .84],
+	[.7, .6],
+	[.85, .32],
+	[1, .22]
+];
+var bass = [
+	[0, .02],
+	[.07, .3],
+	[.16, .62],
+	[.28, .92],
+	[.4, 1],
+	[.55, .93],
+	[.72, .68],
+	[.87, .36],
+	[1, .27]
+];
+var bassB = [
+	[0, .1],
+	[.1, .46],
+	[.22, .76],
+	[.38, .92],
+	[.55, .86],
+	[.72, .58],
+	[.87, .32],
+	[1, .26]
+];
+var barraT = [
+	[0, 0],
+	[.07, .13],
+	[.14, .25],
+	[.2, .42],
+	[.27, .75],
+	[.36, .97],
+	[.46, 1],
+	[.6, .85],
+	[.76, .56],
+	[.9, .34],
+	[1, .31]
+];
+var barraB = [
+	[0, .16],
+	[.08, .42],
+	[.18, .66],
+	[.34, .86],
+	[.5, .86],
+	[.66, .68],
+	[.8, .44],
+	[.92, .3],
+	[1, .29]
+];
+var slim = [
+	[0, .02],
+	[.08, .4],
+	[.2, .8],
+	[.36, 1],
+	[.55, .9],
+	[.75, .58],
+	[.9, .28],
+	[1, .22]
+];
+var slimB = [
+	[0, .06],
+	[.1, .44],
+	[.24, .78],
+	[.42, .9],
+	[.6, .78],
+	[.78, .48],
+	[.9, .26],
+	[1, .2]
+];
+var gtT = [
+	[0, .12],
+	[.03, .42],
+	[.08, .72],
+	[.17, .95],
+	[.28, 1],
+	[.46, .9],
+	[.68, .56],
+	[.86, .2],
+	[1, .07]
+];
+var gtB = [
+	[0, .2],
+	[.06, .46],
+	[.18, .72],
+	[.34, .86],
+	[.5, .8],
+	[.7, .5],
+	[.87, .17],
+	[1, .07]
+];
+var queenT = [
+	[0, .04],
+	[.08, .42],
+	[.2, .8],
+	[.36, 1],
+	[.54, .92],
+	[.76, .5],
+	[.92, .16],
+	[1, .1]
+];
+var mackT = [
+	[0, .02],
+	[.08, .4],
+	[.2, .76],
+	[.38, 1],
+	[.56, .9],
+	[.76, .5],
+	[.9, .2],
+	[1, .1]
+];
+var marlT = [
+	[0, .16],
+	[.05, .46],
+	[.13, .84],
+	[.22, 1],
+	[.4, .9],
+	[.64, .6],
+	[.86, .24],
+	[1, .12]
+];
+var marlB = [
+	[0, .12],
+	[.08, .44],
+	[.22, .8],
+	[.4, .86],
+	[.62, .62],
+	[.86, .22],
+	[1, .12]
+];
+var flatT = [
+	[0, .1],
+	[.08, .42],
+	[.18, .74],
+	[.28, .94],
+	[.4, 1],
+	[.6, .82],
+	[.82, .48],
+	[1, .33]
+];
+var flatB = [
+	[0, .16],
+	[.1, .42],
+	[.28, .6],
+	[.5, .56],
+	[.78, .36],
+	[1, .3]
+];
+var catT = [
+	[0, .2],
+	[.05, .46],
+	[.14, .72],
+	[.27, 1],
+	[.4, .96],
+	[.6, .7],
+	[.82, .38],
+	[1, .3]
+];
+var catB = [
+	[0, .22],
+	[.07, .5],
+	[.2, .78],
+	[.36, .9],
+	[.55, .74],
+	[.78, .42],
+	[1, .28]
+];
+var levT = [
+	[0, .3],
+	[.05, .56],
+	[.14, .82],
+	[.26, 1],
+	[.42, .96],
+	[.62, .74],
+	[.82, .44],
+	[1, .3]
+];
+var spots = (n, c, r, v0, v1, ring, t0 = .04, t1 = .98) => (g, b) => {
+	const rnd = seeded(29), put = [];
+	for (let i = 0; i < n * 9 && put.length < n; i++) {
+		const p = b.at(t0 + rnd() * (t1 - t0), v0 + rnd() * (v1 - v0));
+		if (put.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r * 3.1)) continue;
+		put.push(p);
+		const s = r * (.75 + rnd() * .5);
+		if (ring !== void 0) {
+			g.fillStyle = css(ring, .75);
+			g.beginPath();
+			g.arc(p[0], p[1], s * 1.55, 0, 7);
+			g.fill();
+		}
+		g.fillStyle = css(c, .95);
+		g.beginPath();
+		g.arc(p[0], p[1], s, 0, 7);
+		g.fill();
+	}
+};
+var bars$1 = (list, c, a, v1 = .8, slant = 0) => (g, b) => {
+	for (const [t, w] of list) {
+		const [x, y] = b.at(t, 0), [x2, y2] = b.at(t + slant, v1), k = w * b.L, q = g.createLinearGradient(x - k, 0, x + k, 0);
+		q.addColorStop(0, css(c, 0));
+		q.addColorStop(.35, css(c, a));
+		q.addColorStop(.65, css(c, a));
+		q.addColorStop(1, css(c, 0));
+		g.fillStyle = q;
+		g.beginPath();
+		g.moveTo(x - k, y - 6);
+		g.lineTo(x + k, y - 6);
+		g.quadraticCurveTo(x + k * .9, (y + y2) / 2, x2 + k * .35, y2);
+		g.lineTo(x2 - k * .35, y2);
+		g.quadraticCurveTo(x - k * .9, (y + y2) / 2, x - k, y - 6);
+		g.fill();
+	}
+};
+var mottle = (n, c, a, r, v0 = 0, v1 = .7) => (g, b) => {
+	const rnd = seeded(83);
+	for (let i = 0; i < n; i++) {
+		const p = b.at(.04 + rnd() * .94, v0 + rnd() * (v1 - v0));
+		soft(g, p[0], p[1], r * (.5 + rnd()), c, a);
+	}
+};
+var stripe = (v, w, c, a, t0 = .2) => (g, b) => {
+	g.strokeStyle = css(c, a);
+	g.lineWidth = w;
+	g.lineCap = "round";
+	g.beginPath();
+	for (let i = 0; i <= 20; i++) {
+		const p = b.at(lerp(t0, 1, i / 20), v);
+		if (i) g.lineTo(p[0], p[1]);
+		else g.moveTo(p[0], p[1]);
+	}
+	g.stroke();
+};
+var all = (...f) => (g, b) => f.forEach((x) => x(g, b));
+var spiny = [
+	.1,
+	.3,
+	.34,
+	.31,
+	.27,
+	.24,
+	.2
+], hump = [
+	.18,
+	.25,
+	.28,
+	.28,
+	.25,
+	.2,
+	.06
+], snapper = [{
+	a: .27,
+	b: .6,
+	h: [
+		.1,
+		.2,
+		.25,
+		.25,
+		.23,
+		.2,
+		.17
+	],
+	spiny: true
+}, {
+	a: .6,
+	b: .86,
+	h: [
+		.17,
+		.22,
+		.25,
+		.26,
+		.24,
+		.18,
+		.04
+	]
+}], softAnal = [{
+	a: .66,
+	b: .84,
+	h: [
+		.1,
+		.26,
+		.28,
+		.25,
+		.2,
+		.13,
+		.03
+	],
+	lean: .55
+}];
+var grouper = [{
+	a: .27,
+	b: .58,
+	h: [
+		.1,
+		.16,
+		.18,
+		.18,
+		.17,
+		.17,
+		.17
+	],
+	spiny: true
+}, {
+	a: .58,
+	b: .86,
+	h: [
+		.17,
+		.23,
+		.28,
+		.3,
+		.29,
+		.23,
+		.06
+	]
+}];
+var barra$1 = {
+	d: .335,
+	top: barraT,
+	bot: barraB,
+	back: 5070663,
+	side: 0xb4beb0,
+	belly: 0xf3f4ea,
+	fin: 5985088,
+	tail: [
+		"round",
+		.62,
+		128
+	],
+	dorsal: [{
+		a: .36,
+		b: .58,
+		h: [
+			.14,
+			.3,
+			.42,
+			.38,
+			.3,
+			.2,
+			.06
+		],
+		spiny: true
+	}, {
+		a: .6,
+		b: .83,
+		h: [
+			.14,
+			.27,
+			.31,
+			.3,
+			.27,
+			.2,
+			.05
+		]
+	}],
+	anal: [{
+		a: .7,
+		b: .85,
+		h: [
+			.08,
+			.24,
+			.28,
+			.27,
+			.22,
+			.15,
+			.04
+		],
+		lean: .5
+	}],
+	pelvic: .24,
+	pect: [82, 24],
+	eye: 0xe0a83c,
+	eyeR: 14,
+	eyeY: .3,
+	eyeT: .13,
+	scales: [21, 1],
+	mouth: [.165, .15],
+	gill: .27,
+	marks: all(stripe(.42, 3, 4147772, .5, .28), mottle(14, 0xd8c878, .16, 60, .1, .5))
+};
+var jack$1 = {
+	d: .4,
+	top: bass,
+	bot: bassB,
+	back: 5906966,
+	side: 0xa8452a,
+	belly: 0xdc9a74,
+	fin: 8006172,
+	tail: [
+		"square",
+		.74,
+		106
+	],
+	dorsal: snapper,
+	anal: softAnal,
+	pelvic: .27,
+	pect: [
+		104,
+		26,
+		0xc06a48
+	],
+	eye: 0xe0b050,
+	eyeR: 14,
+	scales: [15, .9],
+	mouth: [.135, .13],
+	marks: all(bars$1([
+		.3,
+		.39,
+		.48,
+		.57,
+		.66,
+		.75,
+		.84
+	].map((t) => [t, .028]), 4855308, .26, .75), mottle(18, 0xe08a4a, .16, 50, .2, .8))
+};
+var gt$1 = {
+	d: .43,
+	top: gtT,
+	bot: gtB,
+	back: 3753551,
+	side: 0x9babb2,
+	belly: 0xeef2f0,
+	fin: 3490378,
+	tail: [
+		"lunate",
+		1,
+		150,
+		.6
+	],
+	dorsal: [{
+		a: .31,
+		b: .44,
+		h: [
+			.05,
+			.11,
+			.13,
+			.12,
+			.1,
+			.06,
+			.01
+		],
+		spiny: true,
+		lean: .8
+	}, {
+		a: .47,
+		b: .95,
+		h: [
+			.06,
+			.42,
+			.2,
+			.1,
+			.08,
+			.07,
+			.02
+		],
+		lean: .95
+	}],
+	anal: [{
+		a: .54,
+		b: .95,
+		h: [
+			.05,
+			.4,
+			.18,
+			.1,
+			.08,
+			.06,
+			.02
+		],
+		lean: .95
+	}],
+	pelvic: .14,
+	pect: [
+		176,
+		26,
+		5596268
+	],
+	eye: 0xc9b46a,
+	eyeR: 15,
+	eyeY: .3,
+	eyeT: .12,
+	scales: [8, .35],
+	mouth: [.12, .12],
+	gill: .25,
+	marks: mottle(40, 2109498, .16, 9, .1, .75),
+	over: scutes
+};
+var marlin$1 = {
+	d: .27,
+	top: marlT,
+	bot: marlB,
+	back: 795718,
+	side: 3104658,
+	belly: 0xeaf0f2,
+	fin: 860484,
+	tail: [
+		"lunate",
+		1.45,
+		140,
+		.7
+	],
+	dorsal: [{
+		a: .13,
+		b: .74,
+		h: [
+			.16,
+			.74,
+			.42,
+			.26,
+			.2,
+			.16,
+			.03
+		],
+		lean: .5
+	}, {
+		a: .84,
+		b: .91,
+		h: [
+			.04,
+			.13,
+			.12,
+			.1,
+			.07,
+			.04,
+			.01
+		],
+		lean: .9
+	}],
+	anal: [{
+		a: .56,
+		b: .72,
+		h: [
+			.05,
+			.44,
+			.24,
+			.14,
+			.09,
+			.06,
+			.01
+		],
+		lean: .75
+	}],
+	pelvic: .34,
+	pect: [140, 20],
+	eye: 0x9fb6c6,
+	eyeR: 16,
+	eyeY: .1,
+	eyeT: .1,
+	mouth: [.15, .1],
+	gill: .24,
+	marks: all(bars$1(Array.from({ length: 12 }, (_, i) => [.24 + i * .058, .012]), 8376575, .3, .62), stripe(.46, 10, 6075624, .18))
+};
+var LOOK = {
+	Minnow: {
+		d: .235,
+		top: slim,
+		bot: slimB,
+		back: 5929586,
+		side: 0xc7d8dc,
+		belly: 0xffffff,
+		fin: 0xb9c8c0,
+		tail: [
+			"fork",
+			1.15,
+			118,
+			.55
+		],
+		dorsal: [{
+			a: .46,
+			b: .6,
+			h: [
+				.12,
+				.5,
+				.54,
+				.46,
+				.36,
+				.24,
+				.04
+			],
+			lean: .7
+		}],
+		anal: [{
+			a: .64,
+			b: .8,
+			h: [
+				.08,
+				.36,
+				.32,
+				.26,
+				.2,
+				.13,
+				.03
+			],
+			lean: .7
+		}],
+		pelvic: .3,
+		pect: [
+			70,
+			18,
+			0xd4e0dc
+		],
+		eye: 0xf0ead0,
+		eyeR: 19,
+		eyeT: .1,
+		eyeY: .14,
+		scales: [15, .6],
+		mouth: [.05, .03],
+		marks: all(stripe(.42, 13, 2906744, .55, .12), stripe(.35, 5, 0xa8f0e8, .7, .16))
+	},
+	Perch: {
+		d: .37,
+		top: bass,
+		bot: bassB,
+		back: 5002272,
+		side: 0xa39a48,
+		belly: 0xf0e6b4,
+		fin: 0xb07a34,
+		tail: [
+			"fork",
+			.82,
+			104,
+			.22
+		],
+		dorsal: [{
+			a: .27,
+			b: .57,
+			h: spiny,
+			spiny: true
+		}, {
+			a: .59,
+			b: .84,
+			h: hump
+		}],
+		anal: softAnal,
+		pelvic: .26,
+		pect: [
+			84,
+			24,
+			0xd8a858
+		],
+		eye: 0xe08a34,
+		eyeR: 15,
+		scales: [15, .8],
+		mouth: [.11, .1],
+		marks: bars$1([
+			.24,
+			.36,
+			.48,
+			.6,
+			.72,
+			.85
+		].map((t) => [t, .04]), 2764816, .6, .74)
+	},
+	"Sooty Grunter": {
+		d: .385,
+		top: bass,
+		bot: bassB,
+		back: 1644308,
+		side: 4538426,
+		belly: 8747626,
+		fin: 1841688,
+		tail: [
+			"square",
+			.8,
+			104
+		],
+		dorsal: [{
+			a: .29,
+			b: .6,
+			h: [
+				.09,
+				.2,
+				.24,
+				.24,
+				.22,
+				.2,
+				.17
+			],
+			spiny: true
+		}, {
+			a: .6,
+			b: .84,
+			h: [
+				.17,
+				.24,
+				.28,
+				.28,
+				.25,
+				.18,
+				.04
+			]
+		}],
+		anal: softAnal,
+		pelvic: .25,
+		pect: [
+			84,
+			24,
+			3683118
+		],
+		eye: 0xb98a3a,
+		eyeR: 12,
+		scales: [13, 1],
+		mouth: [.085, .06],
+		marks: mottle(22, 789258, .26, 40)
+	},
+	Bream: {
+		d: .46,
+		top: deep,
+		bot: deepB,
+		back: 5923408,
+		side: 0xc4c6b4,
+		belly: 0xfafaf0,
+		fin: 0xcfb23e,
+		tail: [
+			"fork",
+			.74,
+			116,
+			.42
+		],
+		dorsal: [{
+			a: .27,
+			b: .6,
+			h: [
+				.09,
+				.2,
+				.23,
+				.22,
+				.2,
+				.17,
+				.14
+			],
+			spiny: true,
+			c: 8159336
+		}, {
+			a: .6,
+			b: .86,
+			h: [
+				.14,
+				.16,
+				.17,
+				.16,
+				.15,
+				.12,
+				.03
+			],
+			c: 8159336
+		}],
+		anal: [{
+			a: .64,
+			b: .85,
+			h: [
+				.1,
+				.2,
+				.18,
+				.16,
+				.14,
+				.1,
+				.03
+			],
+			lean: .5
+		}],
+		pelvic: .24,
+		pect: [
+			132,
+			22,
+			0xdcc65a
+		],
+		eye: 0xd9c27a,
+		eyeR: 15,
+		scales: [15, .85],
+		mouth: [.08, .055],
+		marks: all(stripe(.32, 2.5, 4869692, .5, .26), (g, b) => {
+			const p = b.at(.27, .3);
+			soft(g, p[0], p[1], 16, 2829602, .4);
+		})
+	},
+	Catfish: {
+		d: .3,
+		top: catT,
+		bot: catB,
+		back: 3091508,
+		side: 6906732,
+		belly: 0xe0dad4,
+		fin: 3486010,
+		tail: [
+			"fork",
+			1.15,
+			128,
+			.55
+		],
+		dorsal: [{
+			a: .29,
+			b: .41,
+			h: [
+				.1,
+				.56,
+				.5,
+				.4,
+				.3,
+				.2,
+				.03
+			],
+			lean: .55
+		}, {
+			a: .7,
+			b: .82,
+			h: [
+				.03,
+				.13,
+				.18,
+				.19,
+				.17,
+				.1,
+				.02
+			],
+			lean: 1
+		}],
+		anal: [{
+			a: .64,
+			b: .8,
+			h: [
+				.08,
+				.28,
+				.32,
+				.3,
+				.24,
+				.16,
+				.03
+			],
+			lean: .6
+		}],
+		pelvic: .26,
+		pect: [
+			96,
+			22,
+			3946562
+		],
+		eye: 0xc9b98a,
+		eyeR: 9,
+		eyeT: .12,
+		eyeY: .2,
+		mouth: [.09, .04],
+		gill: .24,
+		marks: mottle(26, 1512731, .2, 30, 0, .5),
+		over: whiskers
+	},
+	Barramundi: barra$1,
+	"Mangrove Jack": jack$1,
+	"Sand Whiting": {
+		d: .205,
+		top: slim,
+		bot: slimB,
+		back: 0xa89c74,
+		side: 0xe2ddc6,
+		belly: 0xffffff,
+		fin: 0xe2c25a,
+		tail: [
+			"fork",
+			1.1,
+			104,
+			.3
+		],
+		dorsal: [{
+			a: .33,
+			b: .5,
+			h: [
+				.12,
+				.52,
+				.56,
+				.44,
+				.3,
+				.18,
+				.03
+			],
+			spiny: true,
+			c: 0xcfc6a0,
+			lean: .5
+		}, {
+			a: .53,
+			b: .88,
+			h: [
+				.1,
+				.3,
+				.3,
+				.27,
+				.24,
+				.2,
+				.05
+			],
+			c: 0xcfc6a0,
+			lean: .5
+		}],
+		anal: [{
+			a: .55,
+			b: .88,
+			h: [
+				.08,
+				.28,
+				.28,
+				.25,
+				.22,
+				.18,
+				.04
+			],
+			lean: .5
+		}],
+		pelvic: .36,
+		pect: [
+			84,
+			18,
+			0xeed98a
+		],
+		eye: 0xe6dcae,
+		eyeR: 14,
+		eyeT: .17,
+		eyeY: .3,
+		scales: [9, .5],
+		mouth: [.05, .03],
+		gill: .29,
+		marks: all(stripe(.42, 12, 0xffffff, .55, .3), (g, b) => {
+			const p = b.at(.31, .56);
+			soft(g, p[0], p[1], 14, 3819112, .55);
+		})
+	},
+	Flathead: {
+		d: .185,
+		top: flatT,
+		bot: flatB,
+		back: 6113834,
+		side: 0x9c8558,
+		belly: 0xf3ecd6,
+		fin: 0xa68c5c,
+		tail: [
+			"round",
+			1.05,
+			100
+		],
+		dorsal: [{
+			a: .33,
+			b: .5,
+			h: [
+				.2,
+				.78,
+				.82,
+				.66,
+				.46,
+				.26,
+				.03
+			],
+			spiny: true,
+			lean: .35
+		}, {
+			a: .53,
+			b: .9,
+			h: [
+				.2,
+				.52,
+				.54,
+				.5,
+				.46,
+				.38,
+				.06
+			],
+			lean: .4
+		}],
+		anal: [{
+			a: .52,
+			b: .9,
+			h: [
+				.1,
+				.3,
+				.3,
+				.28,
+				.26,
+				.2,
+				.04
+			],
+			lean: .5
+		}],
+		pelvic: .5,
+		pect: [
+			92,
+			34,
+			0xb09868
+		],
+		eye: 0xd8b24a,
+		eyeR: 12,
+		eyeT: .155,
+		eyeY: .86,
+		scales: [8, .4],
+		mouth: [.15, .1],
+		gill: .3,
+		marks: all(mottle(30, 3352079, .3, 26, 0, .55), spots(70, 3812114, 3.2, .02, .55), spots(26, 0xe8dcb4, 2.6, .1, .6)),
+		over: flatTail
+	},
+	"Giant Queenfish": {
+		d: .27,
+		top: queenT,
+		bot: gtB,
+		back: 4154976,
+		side: 0xc3d2cb,
+		belly: 0xffffff,
+		fin: 9081974,
+		tail: [
+			"lunate",
+			1.35,
+			148,
+			.6
+		],
+		dorsal: [{
+			a: .33,
+			b: .47,
+			h: [
+				.03,
+				.09,
+				.1,
+				.1,
+				.09,
+				.06,
+				.01
+			],
+			spiny: true,
+			lean: .9
+		}, {
+			a: .5,
+			b: .96,
+			h: [
+				.08,
+				.52,
+				.26,
+				.12,
+				.1,
+				.08,
+				.02
+			],
+			lean: .9
+		}],
+		anal: [{
+			a: .52,
+			b: .96,
+			h: [
+				.08,
+				.5,
+				.24,
+				.12,
+				.1,
+				.08,
+				.02
+			],
+			lean: .9
+		}],
+		pelvic: .22,
+		pect: [84, 20],
+		eye: 0xe0cf7a,
+		eyeR: 14,
+		eyeT: .12,
+		eyeY: .22,
+		scales: [7, .3],
+		mouth: [.17, .13],
+		gill: .24,
+		marks: (g, b) => {
+			for (let i = 0; i < 7; i++) {
+				const p = b.at(.31 + i * .075, .4 - (i > 3 ? 0 : .02));
+				g.fillStyle = css(3820616, .55);
+				g.beginPath();
+				g.ellipse(p[0], p[1], 9, 16 - i, .1, 0, 7);
+				g.fill();
+			}
+		}
+	},
+	"Coral Trout": {
+		d: .37,
+		top: bass,
+		bot: bassB,
+		back: 0xa82a18,
+		side: 0xe0563a,
+		belly: 0xf6b49a,
+		fin: 0xc23c26,
+		tail: [
+			"square",
+			.8,
+			104
+		],
+		dorsal: grouper,
+		anal: [{
+			a: .67,
+			b: .85,
+			h: [
+				.1,
+				.22,
+				.29,
+				.3,
+				.25,
+				.16,
+				.04
+			],
+			lean: .5
+		}],
+		pelvic: .26,
+		pect: [
+			100,
+			28,
+			0xe07a58
+		],
+		eye: 0xe8743a,
+		eyeR: 14,
+		scales: [7, .3],
+		mouth: [.17, .15],
+		gill: .28,
+		marks: spots(230, 6079743, 3.6, .02, .72, 1192060),
+		over: troutExtras
+	},
+	"Red Emperor": {
+		d: .5,
+		top: deep,
+		bot: deepB,
+		back: 0xb0242a,
+		side: 0xec6a5c,
+		belly: 0xffe0d6,
+		fin: 0xc22c30,
+		tail: [
+			"fork",
+			.72,
+			110,
+			.24
+		],
+		dorsal: snapper,
+		anal: [{
+			a: .64,
+			b: .84,
+			h: [
+				.1,
+				.28,
+				.34,
+				.3,
+				.22,
+				.13,
+				.03
+			],
+			lean: .6
+		}],
+		pelvic: .3,
+		pect: [
+			130,
+			26,
+			0xee8a7c
+		],
+		eye: 0xe87030,
+		eyeR: 15,
+		eyeY: .36,
+		scales: [15, .7],
+		mouth: [.11, .09],
+		marks: (g, b) => {
+			const band = (p, w0, w1) => {
+				const a = b.at(...p[0]), m = b.at(...p[1]), z = b.at(...p[2]);
+				g.strokeStyle = css(7606298, .62);
+				g.lineCap = "round";
+				for (let i = 0; i < 24; i++) {
+					const f = (k, n) => (1 - k) ** 2 * a[n] + 2 * k * (1 - k) * m[n] + k * k * z[n], t = i / 24;
+					g.lineWidth = lerp(w0, w1, t);
+					g.globalAlpha = .55;
+					g.beginPath();
+					g.moveTo(f(t, 0), f(t, 1));
+					g.lineTo(f(t + .05, 0), f(t + .05, 1));
+					g.stroke();
+				}
+				g.globalAlpha = 1;
+			};
+			band([
+				[.27, 0],
+				[.15, .3],
+				[.08, .72]
+			], 40, 20);
+			band([
+				[.42, 0],
+				[.4, .4],
+				[.42, .98]
+			], 46, 30);
+			band([
+				[.6, 0],
+				[.78, .22],
+				[.99, .62]
+			], 38, 36);
+		}
+	},
+	"Spanish Mackerel": {
+		d: .19,
+		top: mackT,
+		bot: slimB,
+		back: 2314350,
+		side: 0xa6c0cc,
+		belly: 0xffffff,
+		fin: 3229788,
+		tail: [
+			"lunate",
+			1.75,
+			134,
+			.72
+		],
+		dorsal: [{
+			a: .27,
+			b: .57,
+			h: [
+				.1,
+				.34,
+				.32,
+				.28,
+				.24,
+				.17,
+				.03
+			],
+			spiny: true,
+			lean: .5
+		}, {
+			a: .58,
+			b: .72,
+			h: [
+				.08,
+				.56,
+				.34,
+				.2,
+				.12,
+				.07,
+				.01
+			],
+			lean: .85
+		}],
+		anal: [{
+			a: .6,
+			b: .74,
+			h: [
+				.08,
+				.54,
+				.32,
+				.18,
+				.12,
+				.06,
+				.01
+			],
+			lean: .85
+		}],
+		pelvic: .14,
+		pect: [92, 18],
+		eye: 0xd9d6b0,
+		eyeR: 13,
+		eyeT: .115,
+		eyeY: .16,
+		mouth: [.13, .09],
+		gill: .23,
+		marks: bars$1(Array.from({ length: 24 }, (_, i) => [.25 + i * .031, .009]), 2377822, .62, .86, .012),
+		over: finlets
+	},
+	"Golden Snapper": {
+		d: .42,
+		top: bass,
+		bot: deepB,
+		back: 9067548,
+		side: 0xdca640,
+		belly: 0xffeeb6,
+		fin: 0xc08a2c,
+		tail: [
+			"square",
+			.74,
+			108
+		],
+		dorsal: [{
+			a: .27,
+			b: .6,
+			h: [
+				.12,
+				.22,
+				.28,
+				.28,
+				.25,
+				.21,
+				.17
+			],
+			spiny: true
+		}, {
+			a: .6,
+			b: .84,
+			h: [
+				.17,
+				.21,
+				.24,
+				.24,
+				.22,
+				.16,
+				.04
+			]
+		}],
+		anal: softAnal,
+		pelvic: .27,
+		pect: [
+			118,
+			26,
+			0xe6bc62
+		],
+		eye: 0xf0d468,
+		eyeR: 18,
+		scales: [15, .8],
+		mouth: [.13, .11],
+		marks: all(...[
+			.24,
+			.33,
+			.42,
+			.51,
+			.6,
+			.69
+		].map((v) => stripe(v, 3, 0x9a6416, .3, .27)), (g, b) => {
+			const p = b.at(.64, .26);
+			soft(g, p[0], p[1], 32, 2890248, .85, .35);
+		})
+	},
+	"Giant Trevally": gt$1,
+	"Black Marlin": marlin$1,
+	"Pond Leviathan": {
+		d: .4,
+		top: levT,
+		bot: catB,
+		back: 797218,
+		side: 3111516,
+		belly: 0xb8d890,
+		fin: 1396800,
+		tail: [
+			"fork",
+			1.1,
+			150,
+			.5
+		],
+		dorsal: [{
+			a: .16,
+			b: .9,
+			h: [
+				.2,
+				.46,
+				.5,
+				.42,
+				.36,
+				.3,
+				.1
+			],
+			spiny: true,
+			lean: .5
+		}],
+		anal: [{
+			a: .58,
+			b: .88,
+			h: [
+				.1,
+				.34,
+				.32,
+				.26,
+				.22,
+				.16,
+				.04
+			],
+			spiny: true,
+			lean: .6
+		}],
+		pelvic: .36,
+		pect: [
+			168,
+			44,
+			2060376
+		],
+		eye: 0xffc21a,
+		eyeR: 19,
+		eyeT: .13,
+		eyeY: .3,
+		scales: [24, 1.3],
+		mouth: [.2, .2],
+		gill: .29,
+		aura: 7012272,
+		marks: all(mottle(20, 267278, .4, 50), spots(46, 0xb6ff8a, 4.4, .1, .62, 1727040)),
+		over: leviathan
+	},
+	"Old Ironjaw": {
+		...barra$1,
+		d: .38,
+		back: 3813400,
+		side: 0x9c8850,
+		belly: 0xe8dcae,
+		fin: 3484184,
+		eye: 0xff9a2a,
+		scales: [24, 1.5],
+		aura: 0xffc860,
+		marks: all(stripe(.42, 3, 2892816, .5, .28), mottle(30, 2760720, .3, 34, .05, .7)),
+		over: ironjaw
+	},
+	"The Mangrove Ghost": {
+		...jack$1,
+		back: 0xbcaea8,
+		side: 0xeee4de,
+		belly: 0xffffff,
+		fin: 0xd6c6c0,
+		pect: [
+			104,
+			26,
+			0xf2e8e4
+		],
+		eye: 0xe02a24,
+		aura: 0xd8f4ff,
+		marks: all(bars$1([
+			.3,
+			.42,
+			.54,
+			.66,
+			.78
+		].map((t) => [t, .03]), 0xa89aa8, .3, .75), mottle(16, 0xbfe6f4, .3, 46))
+	},
+	"Sunset King": {
+		...gt$1,
+		back: 8010256,
+		side: 0xe09a34,
+		belly: 0xffeaa8,
+		fin: 7614478,
+		pect: [
+			176,
+			26,
+			0xc06a20
+		],
+		eye: 0xff5a1a,
+		aura: 0xffa030,
+		marks: all(mottle(26, 0xff5a20, .22, 46, 0, .6), mottle(40, 5907464, .2, 9, .1, .75))
+	},
+	"Storm Marlin": {
+		...marlin$1,
+		back: 1313332,
+		side: 5916844,
+		belly: 0xe2dcf6,
+		fin: 1839176,
+		eye: 0xb8f0ff,
+		aura: 9075967,
+		over: lightning
+	}
+};
+function scutes(g, b) {
+	for (let i = 0; i < 17; i++) {
+		const p = b.at(.66 + i * .02, .49), s = 9 - Math.abs(i - 11) * .35;
+		poly(g, [
+			[p[0] + s * .8, p[1]],
+			[p[0], p[1] - s],
+			[p[0] - s * .8, p[1]],
+			[p[0], p[1] + s]
+		]);
+		g.fillStyle = css(6057076, .7);
+		g.fill();
+		g.strokeStyle = css(0xffffff, .5);
+		g.lineWidth = 1;
+		g.stroke();
+	}
+}
+function whiskers(g, b) {
+	const x = b.X(.02), y = b.at(.03, .62)[1];
+	g.lineCap = "round";
+	for (const [dx, dy, ex, ey, w] of [
+		[
+			28,
+			-46,
+			74,
+			-22,
+			5
+		],
+		[
+			40,
+			22,
+			66,
+			86,
+			5
+		],
+		[
+			8,
+			40,
+			28,
+			104,
+			4
+		],
+		[
+			-14,
+			40,
+			-14,
+			96,
+			4
+		]
+	]) {
+		g.strokeStyle = css(1841696);
+		g.lineWidth = w;
+		g.beginPath();
+		g.moveTo(x - 12, y);
+		g.quadraticCurveTo(x + dx, y + dy, x + ex, y + ey);
+		g.stroke();
+		g.strokeStyle = css(9275282, .7);
+		g.lineWidth = w * .35;
+		g.stroke();
+	}
+}
+function finlets(g, b) {
+	for (let i = 0; i < 9; i++) for (const v of [0, 1]) {
+		const p = b.at(.75 + i * .026, v), s = v ? 1 : -1;
+		poly(g, [
+			[p[0] + 5, p[1] - s * 2],
+			[p[0] - 13, p[1] + s * 13],
+			[p[0] - 9, p[1] - s * 2]
+		]);
+		g.fillStyle = css(3954282);
+		g.fill();
+	}
+}
+function troutExtras(g, b) {
+	const [x, y] = eyeAt(LOOK["Coral Trout"], b);
+	g.strokeStyle = css(5224703, .95);
+	g.lineWidth = 3;
+	g.setLineDash([11, 5]);
+	g.beginPath();
+	g.arc(x, y, 21, 0, 7);
+	g.stroke();
+	g.setLineDash([]);
+	g.strokeStyle = css(0xffffff, .85);
+	g.lineWidth = 3.5;
+	g.beginPath();
+	g.moveTo(117, 210);
+	g.quadraticCurveTo(124, MID$1, 117, 278);
+	g.stroke();
+}
+function flatTail(g, b) {
+	const rnd = seeded(5);
+	g.save();
+	g.globalCompositeOperation = "source-atop";
+	soft(g, 152, 280, 52, 8034484, .85, .3);
+	for (let i = 0; i < 16; i++) {
+		g.fillStyle = css(4863250, .85);
+		g.beginPath();
+		g.arc(190 - rnd() * 66, 236 - rnd() * 34, 3.4, 0, 7);
+		g.fill();
+	}
+	g.fillStyle = css(1380620, .92);
+	g.beginPath();
+	g.ellipse(136, 232, 13, 11, 0, 0, 7);
+	g.fill();
+	g.restore();
+	const p = b.at(.26, .4);
+	g.strokeStyle = css(3812114, .8);
+	g.lineWidth = 4;
+	g.beginPath();
+	g.moveTo(p[0], p[1]);
+	g.lineTo(p[0] - 22, p[1] + 3);
+	g.stroke();
+}
+function ironjaw(g, b) {
+	g.lineCap = "round";
+	for (const [t, v, dx, dy] of [
+		[
+			.4,
+			.2,
+			40,
+			34
+		],
+		[
+			.45,
+			.2,
+			36,
+			32
+		],
+		[
+			.62,
+			.5,
+			34,
+			-26
+		]
+	]) {
+		const p = b.at(t, v);
+		g.strokeStyle = css(0xf2dcc0, .75);
+		g.lineWidth = 4;
+		g.beginPath();
+		g.moveTo(p[0], p[1]);
+		g.lineTo(p[0] - dx, p[1] + dy);
+		g.stroke();
+	}
+	g.beginPath();
+	const n = 12;
+	for (let i = 0; i <= n; i++) {
+		const p = b.at(.004 + i * .013, 1);
+		if (i) g.lineTo(p[0], p[1]);
+		else g.moveTo(p[0], p[1]);
+	}
+	for (let i = n; i >= 0; i--) {
+		const p = b.at(.004 + i * .013, .74 - i * .003);
+		g.lineTo(p[0], p[1]);
+	}
+	g.closePath();
+	g.fillStyle = vgrad(g, MID$1, 324, [
+		[0, "#dfe6ea"],
+		[.4, "#8a969e"],
+		[1, "#3c464e"]
+	]);
+	g.fill();
+	g.strokeStyle = css(2107438, .8);
+	g.lineWidth = 2;
+	g.stroke();
+	for (let i = 1; i < 6; i++) {
+		const p = b.at(.015 + i * .026, .87);
+		g.fillStyle = "#4a555d";
+		g.beginPath();
+		g.arc(p[0], p[1], 3, 0, 7);
+		g.fill();
+		g.fillStyle = "#fff";
+		g.beginPath();
+		g.arc(p[0] - 1, p[1] - 1, 1, 0, 7);
+		g.fill();
+	}
+	const q = b.at(.12, .8);
+	g.save();
+	g.translate(q[0], q[1] + 12);
+	g.rotate(1.1);
+	g.fillStyle = "#c8402e";
+	g.beginPath();
+	g.ellipse(20, 0, 21, 6, 0, 0, 7);
+	g.fill();
+	g.fillStyle = "#f0d060";
+	g.beginPath();
+	g.ellipse(20, 3, 17, 3, 0, 0, 7);
+	g.fill();
+	g.restore();
+}
+function lightning(g, b) {
+	const r = seeded(12);
+	g.lineJoin = "round";
+	for (let k = 0; k < 5; k++) {
+		let p = b.at(.28 + k * .13, .12);
+		const pts = [p];
+		for (let i = 0; i < 5; i++) {
+			p = [p[0] - 10 - r() * 14, p[1] + (i % 2 ? -4 : 15) + r() * 5];
+			pts.push(p);
+		}
+		for (const [w, c, a] of [[
+			9,
+			9101311,
+			.25
+		], [
+			2.6,
+			0xeafcff,
+			.95
+		]]) {
+			poly(g, pts, false);
+			g.strokeStyle = css(c, a);
+			g.lineWidth = w;
+			g.stroke();
+		}
+	}
+}
+function leviathan(g, b) {
+	for (let i = 0; i < 8; i++) {
+		const p = b.at(.02 + i * .021, .57 + i * .012);
+		for (const s of [1, -1]) {
+			poly(g, [
+				[p[0] - 5, p[1]],
+				[p[0] + 5, p[1]],
+				[p[0] + s, p[1] + s * (17 - i)]
+			]);
+			g.fillStyle = "#fbf6df";
+			g.fill();
+			g.strokeStyle = css(2767402, .6);
+			g.lineWidth = 1;
+			g.stroke();
+		}
+	}
+	for (const t of [.17, .23]) {
+		const p = b.at(t, .02);
+		g.beginPath();
+		g.moveTo(p[0] + 14, p[1] + 8);
+		g.quadraticCurveTo(p[0] - 4, p[1] - 34, p[0] - 52, p[1] - 56);
+		g.quadraticCurveTo(p[0] - 26, p[1] - 22, p[0] - 16, p[1] + 10);
+		g.closePath();
+		g.fillStyle = vgrad(g, p[1] - 56, p[1] + 8, [[0, "#fff3c4"], [1, "#8a7440"]]);
+		g.fill();
+		g.strokeStyle = css(3812368, .7);
+		g.lineWidth = 1.5;
+		g.stroke();
+	}
+	g.lineCap = "round";
+	for (let i = 0; i < 5; i++) {
+		const p = b.at(.05 + i * .03, .97);
+		g.strokeStyle = css(5226378);
+		g.lineWidth = 5 - i * .4;
+		g.beginPath();
+		g.moveTo(p[0], p[1] - 4);
+		g.bezierCurveTo(p[0] + 8, p[1] + 26, p[0] - 26, p[1] + 34, p[0] - 14 - i * 6, p[1] + 62 - i * 6);
+		g.stroke();
+	}
+	for (let i = 0; i < 3; i++) {
+		const p = b.at(.31 + i * .025, .38), q = b.at(.31 + i * .025, .74);
+		for (const [w, a] of [[11, .3], [3.5, 1]]) {
+			g.strokeStyle = css(0xaaff9a, a);
+			g.lineWidth = w;
+			g.beginPath();
+			g.moveTo(p[0], p[1]);
+			g.quadraticCurveTo(p[0] - 14, (p[1] + q[1]) / 2, q[0], q[1]);
+			g.stroke();
+		}
+	}
+	const [x, y] = eyeAt(LOOK["Pond Leviathan"], b);
+	glow(g, x, y, 60, 0xffd040, .7);
+}
+function sample$1(p, t) {
+	let i = 1;
+	while (i < p.length - 1 && t > p[i][0]) i++;
+	const m = (k) => (p[k][1] - p[k - 1][1]) / (p[k][0] - p[k - 1][0]), tan = (k) => {
+		if (k === 0) return m(1) * 1.3;
+		if (k === p.length - 1) return m(k) * .5;
+		const a = m(k), b = m(k + 1);
+		return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+	};
+	const a = p[i - 1], b = p[i], h = b[0] - a[0], s = (t - a[0]) / h;
+	return (1 + 2 * s) * (1 - s) ** 2 * a[1] + s * (1 - s) ** 2 * h * tan(i - 1) + s * s * (3 - 2 * s) * b[1] + s * s * (s - 1) * h * tan(i);
+}
+var between = (pts, t) => {
+	const f = Math.min(.9999, Math.max(0, t)) * (pts.length - 1), i = Math.floor(f), k = f - i;
+	return [lerp(pts[i][0], pts[i + 1][0], k), lerp(pts[i][1], pts[i + 1][1], k)];
+};
+function eyeAt(k, b) {
+	const t = k.eyeT ?? .125;
+	return [b.X(t), MID$1 + (b.T(t) - MID$1) * (k.eyeY ?? .42)];
+}
+/** Rounds a short run of fin-tip points. */
+var round = (p) => {
+	const q = [
+		p[0],
+		...p,
+		p[p.length - 1]
+	], out = [];
+	for (let i = 1; i < q.length - 2; i++) for (let j = 0; j < 8; j++) {
+		const t = j / 8, f = (n) => .5 * (2 * q[i][n] + (q[i + 1][n] - q[i - 1][n]) * t + (2 * q[i - 1][n] - 5 * q[i][n] + 4 * q[i + 1][n] - q[i + 2][n]) * t * t + (3 * q[i][n] - q[i - 1][n] - 3 * q[i + 1][n] + q[i + 2][n]) * t ** 3);
+		out.push([f(0), f(1)]);
+	}
+	out.push(p[p.length - 1]);
+	return out;
+};
+function membrane(g, base, tip, colour, spines, body) {
+	const n = spines ? 10 : 20, edge = [];
+	g.beginPath();
+	g.moveTo(base[0][0], base[0][1]);
+	for (let i = 0; i <= n; i++) {
+		const p = between(tip, i / n);
+		if (spines && i) {
+			const q = edge[edge.length - 1], m = between(base, (i - .5) / n);
+			g.quadraticCurveTo(lerp((q[0] + p[0]) / 2, m[0], .22), lerp((q[1] + p[1]) / 2, m[1], .22), p[0], p[1]);
+		} else g.lineTo(p[0], p[1]);
+		edge.push(p);
+	}
+	for (let i = base.length - 1; i >= 0; i--) g.lineTo(base[i][0], base[i][1]);
+	g.closePath();
+	const ys = [...base, ...tip].map((p) => p[1]), up = tip[tip.length >> 1][1] < base[base.length >> 1][1], lo = Math.min(...ys), hi = Math.max(...ys);
+	g.fillStyle = vgrad(g, up ? hi : lo, up ? lo : hi, [
+		[0, css(mix(colour, body, .35), .98)],
+		[.55, css(colour, .92)],
+		[1, css(mix(colour, 0, .3), .86)]
+	]);
+	g.fill();
+	g.lineCap = "round";
+	for (let i = 0; i <= n; i++) {
+		const a = between(base, i / n), z = edge[i];
+		g.strokeStyle = css(mix(colour, 0, .55), .62);
+		g.lineWidth = spines ? 2.6 : 1.4;
+		g.beginPath();
+		g.moveTo(a[0], a[1]);
+		g.lineTo(z[0], z[1]);
+		g.stroke();
+		g.strokeStyle = css(mix(colour, 0xffffff, .55), .4);
+		g.lineWidth = .9;
+		g.beginPath();
+		g.moveTo(a[0] + 1.4, a[1]);
+		g.lineTo(z[0] + 1, z[1]);
+		g.stroke();
+	}
+}
+function paint$1(sp) {
+	const k = LOOK[sp.name] ?? barra$1, L = layer(900, 480), g = L.g, bill = sp.mark === "bill", snout = bill ? 716 : k === LOOK.Catfish ? 770 : 806, len = snout - PED$1, H = k.d * len;
+	const T = (t) => MID$1 - sample$1(k.top, t) * H * .53, B = (t) => MID$1 + sample$1(k.bot, t) * H * .53, X = (t) => snout - t * len;
+	const b = {
+		L: len,
+		H,
+		X,
+		T,
+		B,
+		at: (t, v) => [X(t), lerp(T(t), B(t), v)]
+	};
+	g.lineJoin = "round";
+	const [kind, sz, tl, fork = 0] = k.tail, half = H * .5 * sz, tx = PED$1 - tl, py0 = T(1), py1 = B(1), notch = tx + tl * fork;
+	g.beginPath();
+	g.moveTo(240, T(.96));
+	g.lineTo(PED$1, py0);
+	if (kind === "round") {
+		g.bezierCurveTo(PED$1 - tl * .3, MID$1 - half * .78, tx + tl * .06, MID$1 - half * 1.5, tx, MID$1);
+		g.bezierCurveTo(tx + tl * .06, MID$1 + half * 1.5, PED$1 - tl * .3, MID$1 + half * .78, PED$1, py1);
+	} else if (kind === "square") {
+		g.quadraticCurveTo(PED$1 - tl * .4, MID$1 - half * .92, tx, MID$1 - half);
+		g.quadraticCurveTo(tx + tl * .13, MID$1, tx, MID$1 + half);
+		g.quadraticCurveTo(PED$1 - tl * .4, MID$1 + half * .92, PED$1, py1);
+	} else {
+		const c = kind === "lunate" ? .5 : .75;
+		g.quadraticCurveTo(PED$1 - tl * .3, MID$1 - half * c, tx, MID$1 - half);
+		g.quadraticCurveTo(notch - tl * .06, MID$1 - half * .34, notch, MID$1);
+		g.quadraticCurveTo(notch - tl * .06, MID$1 + half * .34, tx, MID$1 + half);
+		g.quadraticCurveTo(PED$1 - tl * .3, MID$1 + half * c, PED$1, py1);
+	}
+	g.lineTo(240, B(.96));
+	g.closePath();
+	g.fillStyle = hgrad(g, tx, 240, [
+		[0, css(mix(k.fin, 0, .3))],
+		[.35, css(k.fin)],
+		[.8, css(mix(k.fin, k.side, .4))],
+		[1, css(k.side)]
+	]);
+	g.fill();
+	g.save();
+	g.clip();
+	for (let i = -13; i <= 13; i++) {
+		const e = i / 13;
+		g.strokeStyle = css(mix(k.fin, 0, .6), .5);
+		g.lineWidth = 2;
+		g.beginPath();
+		g.moveTo(228, MID$1 + e * (py1 - MID$1));
+		g.quadraticCurveTo(PED$1 - tl * .35, MID$1 + e * half * .62, tx - 6, MID$1 + e * half * 1.05);
+		g.stroke();
+		g.strokeStyle = css(0xffffff, .13);
+		g.lineWidth = 1.2;
+		g.translate(0, 2);
+		g.stroke();
+		g.translate(0, -2);
+	}
+	g.restore();
+	const along = (f, up) => {
+		const base = [], tip = [], s = up ? -1 : 1;
+		for (let i = 0; i < 7; i++) {
+			const t = lerp(f.a, f.b, i / 6), y = up ? T(t) : B(t), h = f.h[i] * H;
+			base.push([X(t), y - s * 7]);
+			tip.push([X(t) - h * (f.lean ?? .42), y + s * h]);
+		}
+		const fine = [];
+		for (let i = 0; i <= 24; i++) {
+			const u = i / 24 * 6, j = Math.min(5, Math.floor(u)), q = u - j, w = q * q * (3 - 2 * q);
+			fine.push([lerp(tip[j][0], tip[j + 1][0], q), lerp(tip[j][1], tip[j + 1][1], lerp(q, w, .6))]);
+		}
+		membrane(g, base, fine, f.c ?? k.fin, !!f.spiny, up ? k.back : k.belly);
+	};
+	k.dorsal.slice().reverse().forEach((f) => along(f, true));
+	k.anal.forEach((f) => along(f, false));
+	if (k.pelvic) {
+		const h = k.pelvic * H, x = X(.36), y = B(.36) - 8;
+		membrane(g, [
+			[x + 14, y],
+			[x + 4, y + 2],
+			[x - 8, y + 2]
+		], round([
+			[x - h * .3, y + h * .9],
+			[x - h * .62, y + h * .98],
+			[x - h * .84, y + h * .74],
+			[x - h * .8, y + h * .3]
+		]), k.fin, false, k.belly);
+	}
+	if (bill) {
+		g.beginPath();
+		g.moveTo(snout - 40, T(.05) + 6);
+		g.quadraticCurveTo(snout + 30, 232, 884, 238);
+		g.quadraticCurveTo(snout + 40, 247, snout - 34, 256);
+		g.closePath();
+		g.fillStyle = vgrad(g, 214, 254, [[0, css(mix(k.back, 8425632, .3))], [1, css(mix(k.back, 0, .4))]]);
+		g.fill();
+	}
+	const N = 60, top = [], bot = [];
+	for (let i = 0; i <= N; i++) {
+		top.push([X(i / N), T(i / N)]);
+		bot.push([X(i / N), B(i / N)]);
+	}
+	const outline = () => {
+		curve(g, top);
+		curve(g, bot.slice().reverse(), false);
+		g.closePath();
+	}, y0 = MID$1 - H * .53, y1 = MID$1 + H * .53;
+	outline();
+	g.fillStyle = css(k.side);
+	g.fill();
+	g.save();
+	g.clip();
+	for (let x = 212; x < snout + 2; x += 3) {
+		const t = Math.min(1, Math.max(0, (snout - x) / len)), a = T(t), z = B(t);
+		g.fillStyle = vgrad(g, a, z, [
+			[0, css(mix(k.back, 0, .3))],
+			[.1, css(k.back)],
+			[.36, css(mix(k.back, k.side, .82))],
+			[.55, css(k.side)],
+			[.78, css(mix(k.side, k.belly, .75))],
+			[.93, css(k.belly)],
+			[1, css(mix(k.belly, 3820112, .35))]
+		]);
+		g.fillRect(x, a - 2, 3.6, z - a + 4);
+	}
+	k.marks?.(g, b);
+	if (k.scales) {
+		const [s, a] = k.scales, gx = (k.gill ?? .25) + .015;
+		for (let r = 0, y = y0; y < y1; y += s * .56, r++) for (let x = 208 + r % 2 * s * .5; x < X(gx); x += s) {
+			const v = (y - y0) / H;
+			g.strokeStyle = css(mix(k.back, 0, .55), .3 * a * (1.15 - v * .7));
+			g.lineWidth = s > 12 ? 1.7 : 1.1;
+			g.beginPath();
+			g.arc(x + s * .3, y, s * .56, 2.1, 4.18);
+			g.stroke();
+			if (s > 12) {
+				g.strokeStyle = css(0xffffff, .26 * a * (v > .15 && v < .75 ? 1 : .4));
+				g.lineWidth = 1.4;
+				g.beginPath();
+				g.arc(x + s * .42, y, s * .5, 2.4, 3.9);
+				g.stroke();
+			}
+		}
+	}
+	g.save();
+	g.globalCompositeOperation = "soft-light";
+	g.fillStyle = vgrad(g, y0, y1, [
+		[0, css(0xffffff, .1)],
+		[.3, css(0xffffff, .7)],
+		[.5, css(0xffffff, .1)],
+		[.8, css(0, .1)],
+		[1, css(0, .6)]
+	]);
+	g.fillRect(204, y0, len + 20, H * 1.1);
+	g.restore();
+	g.lineCap = "round";
+	for (const [w, a] of [
+		[H * .11, .1],
+		[H * .05, .16],
+		[H * .018, .34]
+	]) {
+		g.strokeStyle = css(0xffffff, a);
+		g.lineWidth = w;
+		g.beginPath();
+		for (let i = 0; i <= 20; i++) {
+			const p = b.at(.28 + i * .032, .2);
+			if (i) g.lineTo(p[0], p[1]);
+			else g.moveTo(p[0], p[1]);
+		}
+		g.stroke();
+	}
+	g.fillStyle = hgrad(g, 208, 314, [[0, css(266255, .34)], [1, css(266255, 0)]]);
+	g.fillRect(206, y0, 110, H * 1.1);
+	if (sp.name !== "Catfish") {
+		g.strokeStyle = css(mix(k.back, 0, .4), .42);
+		g.lineWidth = 2;
+		g.setLineDash([7, 3]);
+		g.beginPath();
+		for (let i = 0; i <= 24; i++) {
+			const u = i / 24, p = b.at(lerp((k.gill ?? .25) + .03, 1, u), lerp(.3, .5, u ** .8));
+			if (i) g.lineTo(p[0], p[1]);
+			else g.moveTo(p[0], p[1]);
+		}
+		g.stroke();
+		g.setLineDash([]);
+	}
+	const gt0 = k.gill ?? .25, ga = b.at(gt0 - .02, .16), gm = b.at(gt0 + .035, .52), gz = b.at(gt0 - .05, .97);
+	g.beginPath();
+	g.moveTo(snout + 20, y0 - 20);
+	g.lineTo(ga[0], y0 - 20);
+	g.lineTo(ga[0], ga[1]);
+	g.quadraticCurveTo(gm[0] - 12, gm[1], gz[0], gz[1]);
+	g.lineTo(snout + 20, y1 + 20);
+	g.closePath();
+	g.fillStyle = hgrad(g, gm[0], snout, [
+		[0, css(mix(k.side, k.back, .35), .1)],
+		[.3, css(mix(k.side, k.back, .5), .34)],
+		[1, css(k.back, .5)]
+	]);
+	g.fill();
+	for (const [w, c, a, o] of [
+		[
+			16,
+			0,
+			.12,
+			-7
+		],
+		[
+			8,
+			0,
+			.2,
+			-3
+		],
+		[
+			3,
+			mix(k.back, 0, .6),
+			.75,
+			0
+		],
+		[
+			2.6,
+			0xffffff,
+			.42,
+			4
+		]
+	]) {
+		g.strokeStyle = css(c, a);
+		g.lineWidth = w;
+		g.beginPath();
+		g.moveTo(ga[0] + o, ga[1]);
+		g.quadraticCurveTo(gm[0] - 12 + o, gm[1], gz[0] + o, gz[1]);
+		g.stroke();
+	}
+	const c0 = b.at(gt0 * .72, .34), c1 = b.at(gt0 * .84, .62), c2 = b.at(gt0 * .56, .86);
+	g.strokeStyle = css(mix(k.back, 0, .5), .36);
+	g.lineWidth = 2.4;
+	g.beginPath();
+	g.moveTo(c0[0], c0[1]);
+	g.quadraticCurveTo(c1[0] - 6, c1[1] + 8, c2[0], c2[1]);
+	g.stroke();
+	soft(g, ...b.at(gt0 * .62, .6), H * .2, mix(k.belly, 0xffffff, .3), .3);
+	g.restore();
+	const [mt, drop0] = k.mouth ?? [.1, .08], drop = drop0 * .55, mx = snout - 2, my = (T(0) + B(0)) / 2 + 2, ex = X(mt), ey = my + drop * H * 1.15 + 6;
+	if (!bill) {
+		g.strokeStyle = css(mix(k.belly, k.side, .4));
+		g.lineWidth = 8;
+		g.beginPath();
+		g.moveTo(mx - 3, my + 7);
+		g.quadraticCurveTo(lerp(mx, ex, .5), my + 13, ex + 4, ey + 3);
+		g.stroke();
+	}
+	g.strokeStyle = css(mix(k.back, 0, .78), .92);
+	g.lineWidth = 3.6;
+	g.beginPath();
+	g.moveTo(mx + 1, my);
+	g.quadraticCurveTo(lerp(mx, ex, .5), my + 5, ex, ey);
+	g.stroke();
+	g.strokeStyle = css(mix(k.side, 0xffffff, .3), .5);
+	g.lineWidth = 2;
+	g.beginPath();
+	g.moveTo(mx - 4, my - 5);
+	g.quadraticCurveTo(lerp(mx, ex, .5), my - 1, ex - 1, ey - 7);
+	g.stroke();
+	g.fillStyle = css(mix(k.back, 0, .75), .8);
+	g.beginPath();
+	g.ellipse(X(.05), lerp(T(.05), my, .42), 4, 2.6, .4, 0, 7);
+	g.fill();
+	g.strokeStyle = css(mix(k.back, 0, .6), .6);
+	g.lineWidth = 2.2;
+	for (const e of [top, bot]) {
+		curve(g, e);
+		g.stroke();
+	}
+	if (k.pect) {
+		const [pl, pw, c = k.fin] = k.pect, p = b.at((k.gill ?? .25) + .035, .62);
+		const w = pw * .42;
+		soft(g, p[0] - pl * .4, p[1] + pw * .9, pl * .45, 0, .2);
+		membrane(g, [
+			[p[0] + 2, p[1] - w],
+			[p[0] - 2, p[1]],
+			[p[0] + 2, p[1] + w]
+		], bill || pl > 120 ? round([
+			[p[0] - pl * .6, p[1] + pw * .35],
+			[p[0] - pl, p[1] + pw * 1.5],
+			[p[0] - pl * .66, p[1] + pw * 1.5],
+			[p[0] - pl * .28, p[1] + pw]
+		]) : round([
+			[p[0] - pl * .72, p[1] - pw * .5],
+			[p[0] - pl * .97, p[1] + pw * .1],
+			[p[0] - pl * .95, p[1] + pw * .85],
+			[p[0] - pl * .64, p[1] + pw * 1.3],
+			[p[0] - pl * .3, p[1] + pw * 1.1]
+		]), c, false, k.side);
+	}
+	const [x, y] = eyeAt(k, b), r = k.eyeR ?? 14, iris = k.eye ?? 0xd8c070;
+	soft(g, x, y, r * 2, mix(k.back, 0, .5), .5, .3);
+	g.fillStyle = css(724238, .9);
+	g.beginPath();
+	g.arc(x, y, r + 1.8, 0, 7);
+	g.fill();
+	const q = g.createRadialGradient(x, y, r * .4, x, y, r);
+	q.addColorStop(0, css(mix(iris, 0xffffff, .35)));
+	q.addColorStop(.55, css(iris));
+	q.addColorStop(1, css(mix(iris, 0, .5)));
+	g.fillStyle = q;
+	g.beginPath();
+	g.arc(x, y, r, 0, 7);
+	g.fill();
+	g.strokeStyle = css(mix(iris, 0, .6), .35);
+	g.lineWidth = 1;
+	for (let i = 0; i < 14; i++) {
+		const a = i * .449;
+		g.beginPath();
+		g.moveTo(x + Math.cos(a) * r * .58, y + Math.sin(a) * r * .58);
+		g.lineTo(x + Math.cos(a) * r * .92, y + Math.sin(a) * r * .92);
+		g.stroke();
+	}
+	g.fillStyle = "#040506";
+	g.beginPath();
+	g.arc(x + 1, y, r * .54, 0, 7);
+	g.fill();
+	g.fillStyle = "rgba(255,255,255,.96)";
+	g.beginPath();
+	g.ellipse(x + r * .28, y - r * .34, r * .24, r * .18, -.5, 0, 7);
+	g.fill();
+	g.fillStyle = "rgba(255,255,255,.4)";
+	g.beginPath();
+	g.arc(x - r * .3, y + r * .4, r * .12, 0, 7);
+	g.fill();
+	k.over?.(g, b);
+	if (!k.aura) return L;
+	const out = layer(900, 480);
+	out.g.shadowColor = css(k.aura, .95);
+	out.g.shadowBlur = 34;
+	out.g.drawImage(L.c, 0, 0);
+	out.g.shadowBlur = 12;
+	out.g.drawImage(L.c, 0, 0);
+	return out;
+}
+var kept = /* @__PURE__ */ new Map();
+function portrait(sp) {
+	let c = kept.get(sp.name);
+	if (c) return c;
+	c = paint$1(sp).c;
+	kept.set(sp.name, c);
+	if (kept.size > 3) kept.delete(kept.keys().next().value);
+	return c;
+}
+/** Soft underwater backdrop for a portrait. */
+function backdrop(g, w, h, t = 0, aura) {
+	g.fillStyle = vgrad(g, 0, h, [
+		[0, "#d6f3f2"],
+		[.45, "#7cc4d0"],
+		[1, "#2b7793"]
+	]);
+	g.fillRect(0, 0, w, h);
+	if (aura) glow(g, w / 2, h / 2, w * .62, aura, .5);
+	for (let i = 0; i < 5; i++) {
+		const x = w * (.08 + i * .22) + Math.sin(t * .5 + i * 2) * w * .02, s = w * .07;
+		g.fillStyle = vgrad(g, 0, h * .9, [[0, "rgba(255,255,255,.075)"], [1, "rgba(255,255,255,0)"]]);
+		for (let j = 0; j < 4; j++) {
+			const e = j * s * .22;
+			g.beginPath();
+			g.moveTo(x + e, 0);
+			g.lineTo(x + s * 1.5 - e, 0);
+			g.lineTo(x + s - e, h);
+			g.lineTo(x - s * 1.5 + e, h);
+			g.fill();
+		}
+	}
+	glow(g, w * .5, h * 1.02, w * .5, 736594, .5);
+}
+var auraOf = (sp) => LOOK[sp.name]?.aura;
+var thumbs = /* @__PURE__ */ new Map();
+/** Collection picture: the portrait when caught, a dark silhouette when not. */
+function thumb(sp, locked) {
+	const key = sp.name + locked, hit = thumbs.get(key);
+	if (hit) return hit;
+	const L = layer(360, 192), g = L.g, src = paint$1(sp).c;
+	g.imageSmoothingQuality = "high";
+	if (locked) {
+		const s = layer(360, 192);
+		s.g.imageSmoothingQuality = "high";
+		s.g.drawImage(src, 0, 0, 360, 192);
+		s.g.globalCompositeOperation = "source-in";
+		s.g.fillStyle = "#16242c";
+		s.g.fillRect(0, 0, 360, 192);
+		g.fillStyle = vgrad(g, 0, 192, [[0, "#93a8b0"], [1, "#5c727c"]]);
+		g.fillRect(0, 0, 360, 192);
+		g.drawImage(s.c, 0, 0);
+	} else {
+		backdrop(g, 360, 192, 0, auraOf(sp));
+		g.drawImage(src, 0, 0, 360, 192);
+	}
+	thumbs.set(key, L.c);
+	return L.c;
 }
 // src/render/props.ts
 function cloud(seed, w, h, scale) {
@@ -4657,14 +7015,15 @@ var PondScene = class {
 	}
 	showCard(c, name) {
 		const d = Math.min(2, window.devicePixelRatio || 1);
-		c.width = 260 * d;
-		c.height = 104 * d;
+		c.width = 360 * d;
+		c.height = 192 * d;
 		const g = c.getContext("2d");
 		g.scale(d, d);
 		this.card = {
 			c,
 			g,
-			s: fishSprite(species(name)),
+			s: portrait(species(name)),
+			aura: auraOf(species(name)),
 			t: 0,
 			drops: [],
 			wet: 1
@@ -5966,33 +8325,26 @@ var PondScene = class {
 		const g = k.g;
 		k.t += dt || .001;
 		k.wet = Math.max(.12, k.wet - dt * .16);
-		g.clearRect(0, 0, 260, 104);
-		g.fillStyle = vgrad(g, 0, 104, [[0, "#dcecf0"], [1, "#8fb4bf"]]);
-		g.fillRect(0, 0, 260, 104);
-		const sway = Math.sin(k.t * 1.4) * .025;
-		drawFish(g, k.s, {
-			x: 130,
-			y: 48,
-			len: 204,
-			dir: 1,
-			rot: sway,
-			phase: k.t * 2.4,
-			wag: dt ? .22 : 0,
-			alpha: 1
-		}, 2);
+		backdrop(g, 360, 192, k.t, k.aura);
+		g.imageSmoothingQuality = "high";
+		g.save();
+		g.translate(180, 96 + Math.sin(k.t * 1.3) * 1.6);
+		g.rotate(Math.sin(k.t * .9) * .012);
+		g.drawImage(k.s, -180, -96, 360, 192);
+		g.restore();
 		if (dt && Math.random() < k.wet * .6 && k.drops.length < 30) {
-			const o = (Math.random() - .5) * 150;
+			const o = (Math.random() - .5) * 190;
 			k.drops.push({
-				x: 130 + o,
-				y: 62 + Math.cos(o / 60) * 9,
+				x: 190 + o,
+				y: 126 - Math.abs(o) * .16,
 				vx: 0,
 				vy: 6,
-				r: .9 + Math.random() * 1.1,
+				r: 1 + Math.random() * 1.2,
 				life: 2,
 				mist: false
 			});
 		}
-		k.drops = this.stepDrops(k.drops, dt, () => 101);
+		k.drops = this.stepDrops(k.drops, dt, () => 188);
 		g.lineCap = "round";
 		for (const p of k.drops) {
 			g.fillStyle = "rgba(40,90,110,.55)";
@@ -6006,21 +8358,6 @@ var PondScene = class {
 		}
 	}
 };
-// src/ui/art.ts
-function fishSvg(s, locked = false) {
-	const c = locked ? "#30343a" : "#" + s.colour.toString(16).padStart(6, "0"), h = s.body * 90;
-	const marks = locked ? "" : s.mark === "bars" || s.mark === "stripes" ? [
-		-1,
-		0,
-		1
-	].map((i) => `<path d="M${60 + i * 16} ${30 - h * .36}l6 1-5 ${h * .6}z" fill="#001020" opacity=".4"/>`).join("") : s.mark === "spots" ? Array.from({ length: 11 }, (_, i) => `<circle cx="${80 - i * 5}" cy="${30 + (i % 3 - 1) * h * .2}" r="1.6" fill="#001a40" opacity=".55"/>`).join("") : "";
-	return `<svg viewBox="0 0 120 60" role="img" aria-label="${locked ? "Undiscovered fish" : s.name}">
-<path d="M26 30L6 ${30 - h * .45}L13 30L6 ${30 + h * .45}Z" fill="${c}"/>
-<path d="M56 ${30 - h * .42}L66 ${30 - h * .78}L76 ${30 - h * .42}Z" fill="${c}"/>
-<path d="M22 30C40 ${30 - h * .7} 82 ${30 - h * .68} 104 30C82 ${30 + h * .68} 40 ${30 + h * .62} 22 30Z" fill="${c}" stroke="#0004"/>
-${s.mark === "bill" ? `<path d="M100 29L119 30L100 31Z" fill="${c}"/>` : ""}${marks}
-${locked ? "" : "<circle cx=\"92\" cy=\"27\" r=\"3.2\" fill=\"#fff\"/><circle cx=\"93\" cy=\"27\" r=\"1.6\" fill=\"#000\"/><path d=\"M82 22q-6 8 0 16\" fill=\"none\" stroke=\"#0005\"/>"}</svg>`;
-}
 // src/ui/windows.ts
 var APPS = {
 	fish: ["🎣", "Fishing"],
@@ -6038,37 +8375,43 @@ var esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({
 	"\"": "&quot;"
 })[c]);
 var btn = (act, arg, label, off = false) => `<button data-act="${act}" data-arg="${esc(arg)}" ${off ? "disabled" : ""}>${label}</button>`;
+var say = (text) => `data-say="${esc(text)}"`;
+/** Tap the card to hear it, or use its speaker button. */
+var ear = (what) => `<button class="ear" data-hear aria-label="Hear about ${esc(what)}">🔊</button>`;
+var picture = (name, locked) => `<canvas class="pic" data-fish="${esc(name)}" ${locked ? "data-locked" : ""} role="img" aria-label="${locked ? "Undiscovered fish" : esc(name)}"></canvas>`;
+var price = (cost, coins) => `It costs ${cost} coins. ${coins >= cost ? "You have enough." : `You need ${cost - coins} more.`}`;
 var clockText = (h) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor(h % 1 * 60)).padStart(2, "0")}`;
 function renderWindow(id, g) {
 	const s = g.save;
 	if (id === "map") return `<p class="muted">Level ${g.level} · ${s.coins} coins. ${g.env.date.toDateString()}, ${clockText(g.env.hour)}, ${moonName(g.env.moon)}.</p><div class="cards">` + LOCATIONS.map((l) => {
 		const why = g.canTravel(l.id), here = s.spot === l.id, found = l.structures.filter((x) => x.hidden && s.secrets.includes(l.id + ":" + x.id)).length;
 		const act = here ? btn("", "", "📍 Fishing here", true) : !s.unlocked[l.id] ? btn("unlock", l.id, g.level < l.level ? `Level ${l.level}` : `Unlock · ${l.cost}`, g.level < l.level || s.coins < l.cost) : btn("travel", l.id, why ?? "Go fishing", !!why);
-		return `<div class="card inset${here ? " active" : ""}"><div class="swatch" style="background:linear-gradient(#${l.sky.toString(16).padStart(6, "0")} 45%,#${l.sea[0].toString(16).padStart(6, "0")} 45%,#${l.sea[1].toString(16).padStart(6, "0")})"></div><b>${l.name}</b><div class="muted">${l.blurb}<br><i>${l.inspired}</i><br>Hidden spots found: ${found}/${l.structures.filter((x) => x.hidden).length}</div>${act}</div>`;
+		const line = `${l.name}. ${l.blurb} ${here ? "You are fishing here now." : s.unlocked[l.id] ? why ?? "You can go fishing here." : g.level < l.level ? `Opens at level ${l.level}, for ${l.cost} coins.` : "Unlock this spot. " + price(l.cost, s.coins)}`;
+		return `<div class="card inset${here ? " active" : ""}" ${say(line)}>${ear(l.name)}<div class="swatch" style="background:linear-gradient(#${l.sky.toString(16).padStart(6, "0")} 45%,#${l.sea[0].toString(16).padStart(6, "0")} 45%,#${l.sea[1].toString(16).padStart(6, "0")})"></div><b>${l.name}</b><div class="muted">${l.blurb}<br><i>${l.inspired}</i><br>Hidden spots found: ${found}/${l.structures.filter((x) => x.hidden).length}</div>${act}</div>`;
 	}).join("") + "</div>";
-	if (id === "shop") return `<p><b>${s.coins}</b> coins · Level ${g.level}</p><h3>Upgrades</h3><div class="cards">` + Object.keys(UPGRADES).map((k) => `<div class="card inset"><b>${UPGRADES[k].name}</b> Lv ${s.levels[k]}<div class="muted">${UPGRADES[k].desc}</div>${btn("buy", k, `Buy · ${g.upgradeCost(k)}`, s.coins < g.upgradeCost(k))}</div>`).join("") + "</div><h3>Vessels</h3><div class=\"cards\">" + Object.keys(VESSELS).filter((v) => v !== "shore").map((v) => {
+	if (id === "shop") return `<p><b>${s.coins}</b> coins · Level ${g.level}</p><h3>Upgrades</h3><div class="cards">` + Object.keys(UPGRADES).map((k) => `<div class="card inset" ${say(`${UPGRADES[k].name}. ${UPGRADES[k].desc} ${price(g.upgradeCost(k), s.coins)}`)}>${ear(UPGRADES[k].name)}<b>${UPGRADES[k].name}</b> Lv ${s.levels[k]}<div class="muted">${UPGRADES[k].desc}</div>${btn("buy", k, `Buy · ${g.upgradeCost(k)}`, s.coins < g.upgradeCost(k))}</div>`).join("") + "</div><h3>Vessels</h3><div class=\"cards\">" + Object.keys(VESSELS).filter((v) => v !== "shore").map((v) => {
 		const d = VESSELS[v], own = s.vessels.includes(v);
-		return `<div class="card inset"><b>${d.name}</b><div class="muted">${d.trolling ? "Allows trolling. " : "No trolling. "}${d.heavy ? "" : "No heavy rod. "}Level ${d.level}.</div>${btn("vessel", v, own ? "Owned" : `Buy · ${d.cost}`, own || s.coins < d.cost || g.level < d.level)}</div>`;
+		return `<div class="card inset" ${say(`${d.name}. ${own ? "You own this." : (g.level < d.level ? `Needs level ${d.level}. ` : "") + price(d.cost, s.coins)}`)}>${ear(d.name)}<b>${d.name}</b><div class="muted">${d.trolling ? "Allows trolling. " : "No trolling. "}${d.heavy ? "" : "No heavy rod. "}Level ${d.level}.</div>${btn("vessel", v, own ? "Owned" : `Buy · ${d.cost}`, own || s.coins < d.cost || g.level < d.level)}</div>`;
 	}).join("") + "</div>";
 	if (id === "journal") {
 		const profiles = SPECIES.map((sp) => {
 			const n = s.caught[sp.name] ?? 0, b = s.best[sp.name];
-			return `<div class="card inset">${fishSvg(sp, !n)}<b>${n ? sp.name : "???"}</b> <span class="r-${sp.rarity}">${sp.rarity}</span><div class="muted">${n ? `${sp.fictional ? "Fictional. " : ""}${sp.about}<br>Likes: ${sp.tech.map((t) => TECH[t].name).join(", ")}<br>Caught ${n} ${"★".repeat(mastery(n))}${b ? `<br>Best ${b.cm} cm, ${b.kg.toFixed(1)} kg, ${b.spot}` : ""}` : "Not caught yet"}</div></div>`;
+			return `<div class="card inset" ${say(n ? `${sp.name}. ${sp.about} You have caught ${n}.${b ? ` Your best is ${b.cm} cm.` : ""}` : "A mystery fish! You have not caught this one yet.")}>${picture(sp.name, !n)}${ear(n ? sp.name : "mystery fish")}<b>${n ? sp.name : "???"}</b> <span class="r-${sp.rarity}">${sp.rarity}</span><div class="muted">${n ? `${sp.fictional ? "Fictional. " : ""}${sp.about}<br>Likes: ${sp.tech.map((t) => TECH[t].name).join(", ")}<br>Caught ${n} ${"★".repeat(mastery(n))}${b ? `<br>Best ${b.cm} cm, ${b.kg.toFixed(1)} kg, ${b.spot}` : ""}` : "Not caught yet"}</div></div>`;
 		}).join("");
-		const rows = s.journal.slice(0, 40).map((j) => `<div class="entry"><b>${j.sp}</b> ${j.cm} cm, ${j.kg} kg · ${j.kept ? "kept" : "released"}${j.assist ? " · assisted" : ""}<br><span class="muted">${j.date} ${clockText(j.hour)} · ${LOCATIONS.find((l) => l.id === j.location)?.name} · ${j.weather}, tide ${j.tide} · ${TECH[j.tech]?.name}, ${esc(j.rig)} · ${j.temper}</span></div>`).join("");
-		return `<p>${Object.keys(s.caught).length}/${SPECIES.length} species · ${s.totalCaught} fish · ${s.released} released</p><h3>Logbook</h3><div class="inset log">${rows || "Your first catch will be written here."}</div><h3>Species</h3><div class="cards">${profiles}</div>`;
+		const rows = s.journal.slice(0, 40).map((j) => `<div class="entry" ${say(`${j.sp}, ${j.cm} cm, ${j.kg} kg. ${j.kept ? "Kept" : "Released"}. Caught at ${LOCATIONS.find((l) => l.id === j.location)?.name}.`)}>${ear("this catch")}<b>${j.sp}</b> ${j.cm} cm, ${j.kg} kg · ${j.kept ? "kept" : "released"}${j.assist ? " · assisted" : ""}<br><span class="muted">${j.date} ${clockText(j.hour)} · ${LOCATIONS.find((l) => l.id === j.location)?.name} · ${j.weather}, tide ${j.tide} · ${TECH[j.tech]?.name}, ${esc(j.rig)} · ${j.temper}</span></div>`).join("");
+		return `<p>${Object.keys(s.caught).length}/${SPECIES.length} species · ${s.totalCaught} fish · ${s.released} released</p><h3>Logbook</h3><div class="inset log">${rows || "Your first catch will be written here."}</div><h3>Fish Collection</h3><div class="cards">${profiles}</div>`;
 	}
 	if (id === "career") {
 		const goals = (list) => list.map((x) => {
 			const st = g.goalState(x);
-			return `<div class="entry">${st.done ? "✅" : "⬜"} <b>${x.name}</b> · ${x.text} <span class="muted">${st.value}/${x.need} · ${x.reward} coins</span></div>`;
+			return `<div class="entry" ${say(`${x.name}. ${x.text} ${st.done ? "Done!" : `${st.value} out of ${x.need} so far.`} ${x.reward} coins.`)}>${st.done ? "✅" : "⬜"} <b>${x.name}</b> · ${x.text} <span class="muted">${st.value}/${x.need} · ${x.reward} coins</span></div>`;
 		}).join("");
 		const next = xpForLevel(g.level + 1);
 		return `<h3>Angler level ${g.level}</h3><div class="bar inset"><div style="width:${Math.min(100, (s.xp - xpForLevel(g.level)) / (next - xpForLevel(g.level)) * 100)}%"></div></div><p class="muted">${s.xp} / ${next} experience</p>
 <p>Skills: casting ${s.skills.casting.toFixed(1)} · lure work ${s.skills.lure.toFixed(1)} · fighting ${s.skills.fighting.toFixed(1)} (max 10)</p>
 <h3>Tournament</h3><p class="muted">Most centimetres in three minutes. Gold 250, silver 150, bronze 70.${s.medals.length ? " Medals: " + s.medals.join(", ") : ""}</p>${btn("tourney", "", g.tournament ? `Running: ${g.tournament.score} cm` : "Start tournament", !!g.tournament)}
 <h3>Challenges</h3>${goals(CHALLENGES)}<h3>Achievements</h3>${goals(ACHIEVEMENTS)}
-<h3>Legends (fictional)</h3>${LEGENDS.map((l) => `<div class="entry">${s.legends.includes(l.name) ? "🏆 " + l.name : "❔ " + l.name} <span class="muted">${l.hint}</span></div>`).join("")}`;
+<h3>Legends (fictional)</h3>${LEGENDS.map((l) => `<div class="entry" ${say(`${l.name}. ${l.hint}`)}>${s.legends.includes(l.name) ? "🏆 " + l.name : "❔ " + l.name} <span class="muted">${l.hint}</span></div>`).join("")}`;
 	}
 	if (id === "guide") return `<h3>Responsible fishing</h3><ul><li>Wet your hands, support the belly and get the fish back quickly.</li><li>Measure before deciding. If in doubt, release it.</li><li>Check marine park zoning maps: some zones ban fishing altogether.</li></ul>
 <h3>Tides and light</h3><p>Fish in this game feed more when water is moving and around dawn and dusk. The game's tide and weather are simplified and are not a forecast.</p>
@@ -6078,7 +8421,7 @@ function renderWindow(id, g) {
 ${Object.entries(RULES).map(([n, r]) => `<div class="entry"><b>${n}</b> · ${r.min ? "min " + r.min + " cm" : "no minimum"}${r.max ? ", max " + r.max + " cm" : ""} · limit ${r.bag}${r.closed ? " · has closed seasons" + (r.closed(g.env.date) ? " <b>(closed now)</b>" : "") : ""}</div>`).join("")}
 <ul>${RULE_LINKS.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join("")}</ul>`;
 	const box = (k, label) => `<label class="entry"><input type="checkbox" data-set="${k}" ${s.settings[k] ? "checked" : ""}> ${label}</label>`;
-	return box("sound", "Sound") + box("voice", "Voice-over") + box("assist", "Assisted fishing: hints, longer strike window, drag guard") + box("motion", "Water animation (your device reduced-motion setting also applies)") + `<h3>Test tank</h3><p class="muted">Fight any species. Nothing is recorded or paid.</p><select id="tankFish">${SPECIES.map((x) => `<option ${x.name === "Barramundi" ? "selected" : ""}>${x.name}</option>`).join("")}</select> <select id="tankSize"><option value="average">Average</option><option value="large">Large</option><option value="trophy" selected>Trophy</option></select> ${btn("tank", "", "Hook one")}
+	return box("sound", "Sound") + box("voice", "Voice help: cheers, reads things aloud and gives hints") + `<label class="entry">Speaking speed <select id="speed95"><option value="normal" ${s.settings.slow ? "" : "selected"}>Normal</option><option value="slow" ${s.settings.slow ? "selected" : ""}>Slow</option></select> <button data-act="voicetest">🔊 Try it</button></label>` + box("assist", "Assisted fishing: hints, longer strike window, drag guard") + box("motion", "Water animation (your device reduced-motion setting also applies)") + `<h3>Test tank</h3><p class="muted">Fight any species. Nothing is recorded or paid.</p><select id="tankFish">${SPECIES.map((x) => `<option ${x.name === "Barramundi" ? "selected" : ""}>${x.name}</option>`).join("")}</select> <select id="tankSize"><option value="average">Average</option><option value="large">Large</option><option value="trophy" selected>Trophy</option></select> ${btn("tank", "", "Hook one")}
 <h3>Save</h3><p class="muted">Stored in this browser. Older saves are upgraded and left in place.</p>${btn("reset", "", "Reset game")}`;
 }
 var RESET_CONFIRM = "Tap again to erase all progress";
@@ -6122,16 +8465,17 @@ var RIGS = [
 	]
 ];
 function startApp(root, game) {
-	const sound = new Sound();
+	const sound = new Sound(), helper = new Helper();
+	let idle = 0, hinted = false, greeted = false, cuedBite = null, wasPhase = "";
 	let open = "fish", knotStart = 0, lastPhase = "", lastSave = 0, lastHud = 0;
 	root.innerHTML = `
 <nav class="icons">${Object.keys(APPS).map((k) => `<button class="icon" data-app="${k}"><span>${APPS[k][0]}</span>${APPS[k][1]}</button>`).join("")}</nav>
 <main class="window" id="fishWin">
   <div class="titlebar"><span id="title"></span></div>
   <div class="hudline" id="env"></div>
-  <div id="stage" class="inset"><div id="card"></div></div>
+  <div id="stage" class="inset"></div>
   <div class="body">
-    <div class="status inset" id="status" aria-live="polite">Pick your tackle, then hold CAST and release.</div>
+    <div class="status inset" id="status" aria-live="polite">Hold the big button, then let go to cast.</div>
     <div id="castRow"><button class="primary hold wide" id="cast">🎣 HOLD TO CAST</button>
       <div class="row"><label class="slide">Angle <input type="range" id="angle" min="10" max="65" value="34"></label><label class="slide">Aim left / right <input type="range" id="aim" min="-100" max="100" value="0"></label></div></div>
     <div id="workRow" hidden><div class="row"><button class="primary hold grow" id="wind">⟲ WIND</button><button class="primary" id="twitch">⚡ Twitch</button><button class="primary" id="strike">❗ STRIKE</button></div>
@@ -6144,7 +8488,8 @@ function startApp(root, game) {
       <div class="bar inset knot" id="knotBar" hidden><i id="knotMark"></i></div><div class="muted" id="help"></div></details>
   </div>
 </main>
-<section class="window app" id="appWin" hidden><div class="titlebar"><span id="appTitle"></span><button id="close" aria-label="Close window">✕</button></div><div class="body" id="appBody"></div></section>
+<div id="card"></div>
+<section class="window app" id="appWin" hidden><div class="titlebar"><span id="appTitle"></span><button id="close" aria-label="Close window">✕</button></div><div class="body" id="appBody"></div><div id="appCaption" hidden></div></section>
 <footer class="taskbar"><button id="start"><b>🪟 Start</b></button><button id="task" class="pressed">🎣 Fishing</button><span class="tray"><span id="coins"></span> · <span id="clock"></span></span></footer>`;
 	const reducedQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 	const still = () => !game.save.settings.motion || !!reducedQuery?.matches;
@@ -6158,13 +8503,56 @@ function startApp(root, game) {
 		game.save.lastSeen = Date.now();
 		writeSave(game.save);
 	};
-	const showApp = (id) => {
+	helper.caption = (text) => {
+		if (open === "fish") $("status").textContent = text;
+		else {
+			$("appCaption").hidden = false;
+			$("appCaption").textContent = text;
+		}
+	};
+	let painting = 0;
+	const paintPictures = () => {
+		cancelAnimationFrame(painting);
+		const todo = [...document.querySelectorAll("#appBody canvas[data-fish]")];
+		const step = () => {
+			for (const c of todo.splice(0, 2)) {
+				const t = thumb(species(c.dataset.fish), c.dataset.locked !== void 0);
+				c.width = t.width;
+				c.height = t.height;
+				c.getContext("2d").drawImage(t, 0, 0);
+			}
+			if (todo.length) painting = requestAnimationFrame(step);
+		};
+		step();
+	};
+	const hear = (el) => helper.say(el.dataset.say, "result", true);
+	const INTRO = {
+		map: () => "Map. Tap a place to hear about it.",
+		shop: () => `Tackle shop. You have ${game.save.coins} coins. Tap something to hear about it.`,
+		journal: () => {
+			const n = Object.keys(game.save.caught).length;
+			return `Journal. ${n ? `You have found ${n} kind${n > 1 ? "s" : ""} of fish.` : "Catch a fish to start your collection."}`;
+		},
+		career: () => `Career. You are level ${game.level}.`,
+		guide: () => "Fishing guide.",
+		settings: () => "Settings."
+	};
+	const showApp = (id, fresh = false) => {
+		if (fresh || id === "fish") {
+			helper.stop();
+			$("appCaption").hidden = true;
+		}
+		idle = 0;
 		open = id;
 		game.controls.wind = false;
 		$("appWin").hidden = id === "fish";
 		if (id !== "fish") {
 			$("appTitle").textContent = `${APPS[id][0]} ${APPS[id][1]}`;
+			const top = fresh ? 0 : $("appBody").scrollTop;
 			$("appBody").innerHTML = renderWindow(id, game);
+			$("appBody").scrollTop = top;
+			paintPictures();
+			if (fresh) helper.say(INTRO[id]());
 		}
 	};
 	const hold = (id, down, up) => {
@@ -6213,26 +8601,58 @@ function startApp(root, game) {
 	root.addEventListener("change", (e) => {
 		const t = e.target;
 		if (t.dataset.rig) {
-			game.setRig(t.dataset.rig, t.value);
+			const k = t.dataset.rig;
+			game.setRig(k, t.value);
 			fillRigs();
 			save();
+			const now = game.save.rig[k], row = RIGS.find((r) => r[0] === k);
+			helper.say(`${row[1]}: ${row[2][now].name}.${k === "tech" ? " " + TECH[game.save.rig.tech].help : ""}`, "info", true);
 		}
 		if (t.dataset.set) {
 			game.save.settings[t.dataset.set] = t.checked;
 			save();
+			if (t.dataset.set === "voice") {
+				helper.on = t.checked;
+				if (t.checked) helper.say("Voice help is on.", "result", true);
+				else {
+					helper.stop();
+					helper.caption("Voice help is off.", "info");
+				}
+			} else helper.say(`${{
+				sound: "Sound",
+				assist: "Assisted fishing",
+				motion: "Water animation"
+			}[t.dataset.set]} ${t.checked ? "on" : "off"}.`, "info", true);
+		}
+		if (t.id === "speed95") {
+			game.save.settings.slow = helper.slow = t.value === "slow";
+			save();
+			helper.say(helper.slow ? "I will talk slowly." : "I will talk at normal speed.", "result", true);
 		}
 	});
 	root.addEventListener("click", (e) => {
 		const b = e.target.closest("button");
-		if (!b) return;
-		if (b.dataset.app) return showApp(b.dataset.app);
+		const read = e.target.closest("[data-say]");
+		if (b?.dataset.hear !== void 0 && read) return hear(read);
+		if (!b) {
+			const line = open === "guide" && !e.target.closest("a") ? e.target.closest("li,p,.entry")?.textContent : "";
+			if (read) hear(read);
+			else if (line) helper.say(line, "result", true);
+			return;
+		}
+		if (b.dataset.app) return showApp(b.dataset.app, true);
 		if (b.dataset.rod) {
 			game.controls.rod = b.dataset.rod;
 			return;
 		}
 		const act = b.dataset.act, arg = b.dataset.arg ?? "";
 		if (!act) return;
+		if (act === "voicetest") {
+			helper.say("G'day! I am your fishing helper.", "result", true);
+			return;
+		}
 		if (act === "keep" || act === "release") {
+			helper.stop();
 			game.settle(act === "keep");
 			save();
 			return;
@@ -6257,6 +8677,7 @@ function startApp(root, game) {
 		}
 		if (act === "reset" && b.textContent !== "Tap again to erase all progress") {
 			b.textContent = RESET_CONFIRM;
+			helper.say(RESET_CONFIRM + ".", "result", true);
 			return;
 		}
 		if (act === "reset") {
@@ -6268,9 +8689,20 @@ function startApp(root, game) {
 		save();
 		showApp(open);
 	});
-	document.addEventListener("pointerdown", () => sound.unlock());
+	document.addEventListener("pointerdown", () => {
+		sound.unlock();
+		helper.unlock();
+		if (!greeted) {
+			greeted = true;
+			setTimeout(() => {
+				if (open === "fish" && game.phase === "ready" && !helper.talking) helper.say("Welcome to Fishing 95! Hold the big button, then let go to cast.");
+			}, 700);
+		}
+	});
 	document.addEventListener("keydown", (e) => {
 		sound.unlock();
+		helper.unlock();
+		greeted = true;
 		if (e.repeat || open !== "fish" || /SELECT|INPUT/.test(e.target.tagName)) return;
 		const k = e.key.toLowerCase();
 		if (k === " ") {
@@ -6301,12 +8733,25 @@ function startApp(root, game) {
 	});
 	window.addEventListener("blur", () => game.controls.wind = false);
 	window.addEventListener("pagehide", save);
+	let cheer = "", news = [], waiting = false;
 	const card = () => {
 		const c = game.lastCatch;
 		const metre = c.fish.name === "Barramundi" && c.fish.cm >= 100;
-		$("card").innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? "🏆 METRE BARRA" : c.firstEver ? "✨ New species" : "🎉 Landed"}</span></div><div class="body"><canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
-<b>${c.fish.name}</b><div>${c.fish.cm} cm · ${c.fish.kg.toFixed(1)} kg · ${c.fish.label}</div><div class="muted">${c.secs}s · ${c.jumps} jumps · ${c.runs} runs · peak ${c.peak.toFixed(1)} kg${c.record ? " · ⭐ personal best" : ""}</div>
+		$("card").innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? "🏆 METRE BARRA" : c.firstEver ? "✨ New species" : "🎉 Landed"}</span></div><div class="body"><div class="cheer">${cheer}</div><canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
+<b class="name">${c.fish.name}</b><div class="size">${c.fish.cm} cm · ${c.fish.kg < 1 ? c.fish.kg.toFixed(2) : c.fish.kg.toFixed(1)} kg${c.tank ? "" : ` · 🪙 ${c.verdict.keep ? c.value : Math.round(c.value * .8)}`}</div><div class="muted">${c.fish.label} · ${c.secs}s · ${c.jumps} jumps · ${c.runs} runs · peak ${c.peak.toFixed(1)} kg${c.record ? " · ⭐ personal best" : ""}</div>
 <p>${c.tank ? "Test tank: not recorded." : c.verdict.why}</p>${c.tank ? "<button data-act=\"release\">OK</button>" : `<div class="row">${c.verdict.keep ? `<button data-act="keep">Keep · ${c.value}</button>` : ""}<button data-act="release">Release · ${Math.round(c.value * .8)} + XP</button></div>`}</div></div>`;
+		const size = `${c.fish.cm} cm`, pay = Math.round(c.value * .8), line = `You caught ${/^The /.test(c.fish.name) ? "" : /^[AEIOU]/.test(c.fish.name) ? "an " : "a "}${c.fish.name}! ${size} long. ${c.tank ? "" : c.verdict.keep ? `Keep it for ${c.value} coins, or let it go for ${pay} coins.` : `${c.verdict.why} You get ${pay} coins.`}`;
+		const again = document.createElement("button");
+		again.textContent = "🔊";
+		again.setAttribute("aria-label", "Hear it again");
+		again.dataset.hear = "";
+		again.id = "hearCatch";
+		const box = $("card").querySelector(".catch");
+		box.dataset.say = line;
+		box.querySelector(".titlebar").append(again);
+		helper.say(line, "result", false, `${c.fish.name}, ${size}.`);
+		waiting = false;
+		news.splice(0).forEach((n) => helper.say(n, "result"));
 		scene.showCard($("catchFish"), c.fish.name);
 	};
 	const hud = () => {
@@ -6350,13 +8795,37 @@ function startApp(root, game) {
 		"fight:surge": "Surge!"
 	};
 	const handle = () => {
-		for (const ev of game.drain()) {
-			sound.event(ev.type, ev.text, ev.big);
+		for (const ev of game.drain().sort((a, b) => +(b.type === "landed") - +(a.type === "landed"))) {
+			sound.event(ev.type, ev.big);
 			scene.effect(ev.type);
 			const text = ev.type === "fight:structure" ? `Heading for cover! Pull ${game.fight && game.fight.side > 0 ? "◀" : "▶"}` : SHOUT[ev.type] ?? ev.text;
-			if (text) {
-				$("status").textContent = text;
+			const missed = ev.type === "status" && wasPhase === "bite" && game.phase === "ready" && !!text && !text.startsWith("Wound in") || ev.type === "lost";
+			if (ev.type === "landed") {
+				const c = game.lastCatch, grand = !["common", "uncommon"].includes(c.agent.rarity), best = c.record && !c.firstEver;
+				cheer = (best ? CHEERS.best : grand ? CHEERS.big : CHEERS.catch).next();
+				if (best && grand) cheer = `${CHEERS.big.next()} ${cheer}`;
+				scene.say(cheer, 2.4);
+				helper.say(cheer, "result", true);
+				waiting = true;
+				news = [];
+			} else if (missed) {
+				const kind = CHEERS.miss.next(), why = text.replace(/^Lost an? .*?s\. /, "");
+				scene.say(kind, 3);
+				helper.say(`${kind} ${why}`, "result", true);
+			} else if (text) {
 				scene.say(text, ev.big ? 3 : 1.8);
+				if (ev.type === "strike") {
+					helper.say("Strike!", "alert", true, text);
+					cuedBite = game.bite;
+				} else if (ev.type === "hooked") helper.say(ev.big ? "Big fish! Hold on!" : "Fish on!", "result", true, text);
+				else if (ev.type === "boof") helper.say("Wait for it.", "result", true, text);
+				else if (waiting) news.push(text);
+				else helper.say(text, [
+					"achievement",
+					"level",
+					"unlock",
+					"nibble"
+				].includes(ev.type) ? "result" : "info", ev.type === "nibble");
 			}
 			if (ev.type === "hooked" && game.fight) {
 				const d = $("drag");
@@ -6364,6 +8833,7 @@ function startApp(root, game) {
 				d.value = String(game.controls.drag);
 			}
 		}
+		wasPhase = game.phase;
 		if (game.phase !== lastPhase) {
 			if (game.phase === "landed") {
 				const wait = scene.startLeap(), shown = game.lastCatch;
@@ -6383,7 +8853,9 @@ function startApp(root, game) {
 		const dt = Math.min(.25, (now - last) / 1e3);
 		last = now;
 		sound.enabled = game.save.settings.sound;
-		sound.voice = game.save.settings.voice;
+		helper.on = game.save.settings.voice;
+		helper.slow = !!game.save.settings.slow;
+		$("status").setAttribute("aria-live", helper.on ? "off" : "polite");
 		if (open === "fish") game.update(dt);
 		handle();
 		sound.frame(game, dt);
@@ -6391,6 +8863,19 @@ function startApp(root, game) {
 		if (knotStart) $("knotMark").style.left = 50 + 48 * Math.sin((now - knotStart) / 250) + "%";
 		const left = game.strikeLeft(), hit = $("strike");
 		hit.classList.toggle("live", left !== null);
+		if (left !== null && game.bite && cuedBite !== game.bite) {
+			cuedBite = game.bite;
+			helper.say("Strike!", "alert", true, "STRIKE NOW!");
+			scene.say("STRIKE NOW!");
+		}
+		if (game.phase !== "ready") {
+			idle = 0;
+			hinted = false;
+		} else if (open === "fish" && !hinted && !helper.talking && (idle += dt) > 20) {
+			hinted = true;
+			helper.say("Hold the big button to cast!", "hint");
+			scene.say("Hold the big button to cast!", 4);
+		}
 		if (left !== null) {
 			hit.style.setProperty("--left", left.toFixed(3));
 			hit.style.setProperty("--ring", left > .5 ? "#1fae3a" : left > .22 ? "#ff9a00" : "#e00000");
@@ -6407,7 +8892,8 @@ function startApp(root, game) {
 	};
 	document.addEventListener("visibilitychange", () => {
 		cancelAnimationFrame(raf);
-		if (!document.hidden) {
+		if (document.hidden) helper.stop();
+		else {
 			last = performance.now();
 			raf = requestAnimationFrame(loop);
 		}

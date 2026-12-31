@@ -9,7 +9,7 @@ export interface SaveData {
   rig: Rig; best: Record<string, Trophy>; journal: CatchRecord[];
   secrets: string[]; techUsed: string[]; legends: string[]; medals: string[]; claimed: string[];
   skills: { casting: number; lure: number; fighting: number };
-  settings: { sound: boolean; voice: boolean; assist: boolean; motion: boolean };
+  settings: { sound: boolean; voice: boolean; assist: boolean; motion: boolean; /** helper voice speed; missing in older saves means normal */ slow?: boolean };
   lastSeen: number; clock: number;
 }
 export function freshSave(now: number): SaveData {

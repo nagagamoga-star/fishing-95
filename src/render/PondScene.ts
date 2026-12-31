@@ -4,7 +4,8 @@ import { species, type Species } from '../data/fish';
 import { RODS, TECH } from '../data/tackle';
 import { clamp } from '../core/rng';
 import { bed, boat, BODY_H, BODY_W, causticTile, cloud, dock, FEET_X, FEET_Y, fisher, ARM, rayTile, shore, SHOULDER, structure } from './props';
-import { drawFish, fishSprite, type FishSprite } from './fishArt';
+import { drawFish, fishSprite } from './fishArt';
+import { auraOf, backdrop, portrait } from './portrait';
 import { css, glow, layer, lerp, mix, relight, seeded, smooth, soft, vgrad, type G, type Layer } from './paint';
 
 /* sky colour by hour: zenith, middle, horizon */
@@ -40,7 +41,7 @@ export class PondScene {
   private hook = { x: 0, y: 0, rot: 0, face: 1, ready: false }; private jump = 0;
   private leap: Leap | null = null;
   private banner = ''; private bannerT = 0;
-  private card: { c: HTMLCanvasElement; g: G; s: FishSprite; t: number; drops: Drop[]; wet: number } | null = null;
+  private card: { c: HTMLCanvasElement; g: G; s: HTMLCanvasElement; aura?: number; t: number; drops: Drop[]; wet: number } | null = null;
 
   constructor(private readonly host: HTMLElement, private readonly game: () => Game, private readonly reduced: () => boolean) {
     this.canvas.id = 'scene'; this.canvas.setAttribute('role', 'img'); this.canvas.setAttribute('aria-label', 'Fishing scene');
@@ -71,9 +72,9 @@ export class PondScene {
     return LEAP;
   }
   showCard(c: HTMLCanvasElement, name: string): void {
-    const d = Math.min(2, window.devicePixelRatio || 1); c.width = 260 * d; c.height = 104 * d;
+    const d = Math.min(2, window.devicePixelRatio || 1); c.width = 360 * d; c.height = 192 * d;
     const g = c.getContext('2d')!; g.scale(d, d);
-    this.card = { c, g, s: fishSprite(species(name)), t: 0, drops: [], wet: 1 };
+    this.card = { c, g, s: portrait(species(name)), aura: auraOf(species(name)), t: 0, drops: [], wet: 1 };
     this.drawCard(0);
   }
 
@@ -504,11 +505,11 @@ export class PondScene {
   /** Catch card portrait: the fish, still wet. */
   private drawCard(dt: number): void {
     const k = this.card!; if (!k.c.isConnected && k.t > 0) { this.card = null; return; }
-    const g = k.g; k.t += dt || .001; k.wet = Math.max(.12, k.wet - dt * .16); g.clearRect(0, 0, 260, 104);
-    g.fillStyle = vgrad(g, 0, 104, [[0, '#dcecf0'], [1, '#8fb4bf']]); g.fillRect(0, 0, 260, 104);
-    const sway = Math.sin(k.t * 1.4) * .025; drawFish(g, k.s, { x: 130, y: 48, len: 204, dir: 1, rot: sway, phase: k.t * 2.4, wag: dt ? .22 : 0, alpha: 1 }, 2);
-    if (dt && Math.random() < k.wet * .6 && k.drops.length < 30) { const o = (Math.random() - .5) * 150; k.drops.push({ x: 130 + o, y: 62 + Math.cos(o / 60) * 9, vx: 0, vy: 6, r: .9 + Math.random() * 1.1, life: 2, mist: false }); }
-    k.drops = this.stepDrops(k.drops, dt, () => 101); g.lineCap = 'round';
+    const g = k.g; k.t += dt || .001; k.wet = Math.max(.12, k.wet - dt * .16);
+    backdrop(g, 360, 192, k.t, k.aura); g.imageSmoothingQuality = 'high';
+    g.save(); g.translate(180, 96 + Math.sin(k.t * 1.3) * 1.6); g.rotate(Math.sin(k.t * .9) * .012); g.drawImage(k.s, -180, -96, 360, 192); g.restore();
+    if (dt && Math.random() < k.wet * .6 && k.drops.length < 30) { const o = (Math.random() - .5) * 190; k.drops.push({ x: 190 + o, y: 126 - Math.abs(o) * .16, vx: 0, vy: 6, r: 1 + Math.random() * 1.2, life: 2, mist: false }); }
+    k.drops = this.stepDrops(k.drops, dt, () => 188); g.lineCap = 'round';
     for (const p of k.drops) { g.fillStyle = 'rgba(40,90,110,.55)'; g.beginPath(); g.ellipse(p.x, p.y, p.r, p.r * 1.5, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(p.x - p.r * .3, p.y - p.r * .4, p.r * .4, 0, 7); g.fill(); }
   }
 }

@@ -4,6 +4,9 @@ import { HOOKS, LEADERS, LINES, REELS, RODS, SIZES, TECH, type Rig } from '../da
 import { freshSave } from '../persist/schema';
 import { writeSave } from '../persist/store';
 import { Sound } from '../audio/sound';
+import { CHEERS, Helper } from '../audio/helper';
+import { species } from '../data/fish';
+import { thumb } from '../render/portrait';
 import { PondScene } from '../render/PondScene';
 import { APPS, RESET_CONFIRM, renderWindow, type AppId } from './windows';
 import type { RodPos } from '../sim/fight';
@@ -15,16 +18,17 @@ const RIGS: [keyof Rig, string, Record<string, { name: string; level?: number }>
   ['tech', 'Technique', TECH], ['size', 'Lure size', SIZES], ['rod', 'Rod', RODS], ['reel', 'Reel', REELS], ['line', 'Line', LINES], ['leader', 'Leader', LEADERS], ['hook', 'Hook', HOOKS]];
 
 export function startApp(root: HTMLElement, game: Game): void {
-  const sound = new Sound();
+  const sound = new Sound(), helper = new Helper();
+  let idle = 0, hinted = false, greeted = false, cuedBite: unknown = null, wasPhase = '';
   let open: AppId = 'fish', knotStart = 0, lastPhase = '', lastSave = 0, lastHud = 0;
   root.innerHTML = `
 <nav class="icons">${(Object.keys(APPS) as AppId[]).map((k) => `<button class="icon" data-app="${k}"><span>${APPS[k][0]}</span>${APPS[k][1]}</button>`).join('')}</nav>
 <main class="window" id="fishWin">
   <div class="titlebar"><span id="title"></span></div>
   <div class="hudline" id="env"></div>
-  <div id="stage" class="inset"><div id="card"></div></div>
+  <div id="stage" class="inset"></div>
   <div class="body">
-    <div class="status inset" id="status" aria-live="polite">Pick your tackle, then hold CAST and release.</div>
+    <div class="status inset" id="status" aria-live="polite">Hold the big button, then let go to cast.</div>
     <div id="castRow"><button class="primary hold wide" id="cast">🎣 HOLD TO CAST</button>
       <div class="row"><label class="slide">Angle <input type="range" id="angle" min="10" max="65" value="34"></label><label class="slide">Aim left / right <input type="range" id="aim" min="-100" max="100" value="0"></label></div></div>
     <div id="workRow" hidden><div class="row"><button class="primary hold grow" id="wind">⟲ WIND</button><button class="primary" id="twitch">⚡ Twitch</button><button class="primary" id="strike">❗ STRIKE</button></div>
@@ -37,7 +41,8 @@ export function startApp(root: HTMLElement, game: Game): void {
       <div class="bar inset knot" id="knotBar" hidden><i id="knotMark"></i></div><div class="muted" id="help"></div></details>
   </div>
 </main>
-<section class="window app" id="appWin" hidden><div class="titlebar"><span id="appTitle"></span><button id="close" aria-label="Close window">✕</button></div><div class="body" id="appBody"></div></section>
+<div id="card"></div>
+<section class="window app" id="appWin" hidden><div class="titlebar"><span id="appTitle"></span><button id="close" aria-label="Close window">✕</button></div><div class="body" id="appBody"></div><div id="appCaption" hidden></div></section>
 <footer class="taskbar"><button id="start"><b>🪟 Start</b></button><button id="task" class="pressed">🎣 Fishing</button><span class="tray"><span id="coins"></span> · <span id="clock"></span></span></footer>`;
 
   const reducedQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -50,10 +55,25 @@ export function startApp(root: HTMLElement, game: Game): void {
     el.value = game.save.rig[key] as string;
   });
   const save = () => { game.save.lastSeen = Date.now(); writeSave(game.save); };
-  const showApp = (id: AppId) => {
-    open = id; game.controls.wind = false;
+  /* captions: the message box while fishing, a strip under any other window */
+  helper.caption = (text) => { if (open === 'fish') $('status').textContent = text; else { $('appCaption').hidden = false; $('appCaption').textContent = text; } };
+  /* pictures are painted a few at a time so the window opens at once */
+  let painting = 0;
+  const paintPictures = () => {
+    cancelAnimationFrame(painting);
+    const todo = [...document.querySelectorAll<HTMLCanvasElement>('#appBody canvas[data-fish]')];
+    const step = () => { for (const c of todo.splice(0, 2)) { const t = thumb(species(c.dataset.fish!), c.dataset.locked !== undefined); c.width = t.width; c.height = t.height; c.getContext('2d')!.drawImage(t, 0, 0); } if (todo.length) painting = requestAnimationFrame(step); };
+    step();
+  };
+  const hear = (el: HTMLElement) => helper.say(el.dataset.say!, 'result', true);
+  const INTRO: Partial<Record<AppId, () => string>> = {
+    map: () => 'Map. Tap a place to hear about it.', shop: () => `Tackle shop. You have ${game.save.coins} coins. Tap something to hear about it.`,
+    journal: () => { const n = Object.keys(game.save.caught).length; return `Journal. ${n ? `You have found ${n} kind${n > 1 ? 's' : ''} of fish.` : 'Catch a fish to start your collection.'}`; }, career: () => `Career. You are level ${game.level}.`, guide: () => 'Fishing guide.', settings: () => 'Settings.' };
+  const showApp = (id: AppId, fresh = false) => {
+    if (fresh || id === 'fish') { helper.stop(); $('appCaption').hidden = true; }
+    idle = 0; open = id; game.controls.wind = false;
     $('appWin').hidden = id === 'fish';
-    if (id !== 'fish') { $('appTitle').textContent = `${APPS[id][0]} ${APPS[id][1]}`; $('appBody').innerHTML = renderWindow(id, game); }
+    if (id !== 'fish') { $('appTitle').textContent = `${APPS[id][0]} ${APPS[id][1]}`; const top = fresh ? 0 : $('appBody').scrollTop; $('appBody').innerHTML = renderWindow(id, game); $('appBody').scrollTop = top; paintPictures(); if (fresh) helper.say(INTRO[id]!()); }
   };
 
   const hold = (id: string, down: () => void, up: () => void) => {
@@ -82,30 +102,40 @@ export function startApp(root: HTMLElement, game: Game): void {
   });
   root.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement;
-    if (t.dataset.rig) { game.setRig(t.dataset.rig as keyof Rig, t.value as never); fillRigs(); save(); }
-    if (t.dataset.set) { (game.save.settings as Record<string, boolean>)[t.dataset.set] = t.checked; save(); }
+    if (t.dataset.rig) { const k = t.dataset.rig as keyof Rig; game.setRig(k, t.value as never); fillRigs(); save(); const now = game.save.rig[k] as string, row = RIGS.find((r) => r[0] === k)!; helper.say(`${row[1]}: ${row[2][now]!.name}.${k === 'tech' ? ' ' + TECH[game.save.rig.tech].help : ''}`, 'info', true); }
+    if (t.dataset.set) { (game.save.settings as Record<string, boolean>)[t.dataset.set] = t.checked; save();
+      if (t.dataset.set === 'voice') { helper.on = t.checked; if (t.checked) helper.say('Voice help is on.', 'result', true); else { helper.stop(); helper.caption('Voice help is off.', 'info'); } }
+      else helper.say(`${{ sound: 'Sound', assist: 'Assisted fishing', motion: 'Water animation' }[t.dataset.set as 'sound']} ${t.checked ? 'on' : 'off'}.`, 'info', true); }
+    if (t.id === 'speed95') { game.save.settings.slow = helper.slow = t.value === 'slow'; save(); helper.say(helper.slow ? 'I will talk slowly.' : 'I will talk at normal speed.', 'result', true); }
   });
   root.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
-    if (!b) return;
-    if (b.dataset.app) return showApp(b.dataset.app as AppId);
+    const read = (e.target as HTMLElement).closest<HTMLElement>('[data-say]');
+    if (b?.dataset.hear !== undefined && read) return hear(read);
+    if (!b) { const line = open === 'guide' && !(e.target as HTMLElement).closest('a') ? (e.target as HTMLElement).closest('li,p,.entry')?.textContent : ''; if (read) hear(read); else if (line) helper.say(line, 'result', true); return; }
+    if (b.dataset.app) return showApp(b.dataset.app as AppId, true);
     if (b.dataset.rod) { game.controls.rod = b.dataset.rod as RodPos; return; }
     const act = b.dataset.act, arg = b.dataset.arg ?? '';
     if (!act) return;
-    if (act === 'keep' || act === 'release') { game.settle(act === 'keep'); save(); return; }
+    if (act === 'voicetest') { helper.say('G\'day! I am your fishing helper.', 'result', true); return; }
+    if (act === 'keep' || act === 'release') { helper.stop(); game.settle(act === 'keep'); save(); return; }
     if (act === 'travel' && game.travel(arg)) { save(); return showApp('fish'); }
     if (act === 'unlock') game.unlock(arg);
     if (act === 'buy') game.buyUpgrade(arg as never);
     if (act === 'vessel') game.buyVessel(arg as Vessel);
     if (act === 'tourney') { game.startTournament(); return showApp('fish'); }
     if (act === 'tank') { const n = $<HTMLSelectElement>('tankFish').value, c = $<HTMLSelectElement>('tankSize').value as 'trophy'; showApp('fish'); game.reset(); game.hookTank(n, c); return; }
-    if (act === 'reset' && b.textContent !== RESET_CONFIRM) { b.textContent = RESET_CONFIRM; return; }
+    if (act === 'reset' && b.textContent !== RESET_CONFIRM) { b.textContent = RESET_CONFIRM; helper.say(RESET_CONFIRM + '.', 'result', true); return; }
     if (act === 'reset') { game.save = freshSave(Date.now()); game.reset(); game.travel('pond'); fillRigs(); }
     save(); showApp(open);
   });
-  document.addEventListener('pointerdown', () => sound.unlock());
+  document.addEventListener('pointerdown', () => {
+    sound.unlock(); helper.unlock();
+    /* say hello once, unless they are already busy with something */
+    if (!greeted) { greeted = true; setTimeout(() => { if (open === 'fish' && game.phase === 'ready' && !helper.talking) helper.say('Welcome to Fishing 95! Hold the big button, then let go to cast.'); }, 700); }
+  });
   document.addEventListener('keydown', (e) => {
-    sound.unlock();
+    sound.unlock(); helper.unlock(); greeted = true;
     if (e.repeat || open !== 'fish' || /SELECT|INPUT/.test((e.target as HTMLElement).tagName)) return;
     const k = e.key.toLowerCase();
     if (k === ' ') { e.preventDefault(); if (game.phase === 'ready') game.castStart(); else if (game.phase === 'bite') game.strike(); else game.controls.wind = true; }
@@ -116,12 +146,17 @@ export function startApp(root: HTMLElement, game: Game): void {
   window.addEventListener('blur', () => (game.controls.wind = false));
   window.addEventListener('pagehide', save);
 
+  let cheer = '', news: string[] = [], waiting = false;
   const card = () => {
     const c = game.lastCatch!;
     const metre = c.fish.name === 'Barramundi' && c.fish.cm >= 100;
-    $('card').innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? '🏆 METRE BARRA' : c.firstEver ? '✨ New species' : '🎉 Landed'}</span></div><div class="body"><canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
-<b>${c.fish.name}</b><div>${c.fish.cm} cm · ${c.fish.kg.toFixed(1)} kg · ${c.fish.label}</div><div class="muted">${c.secs}s · ${c.jumps} jumps · ${c.runs} runs · peak ${c.peak.toFixed(1)} kg${c.record ? ' · ⭐ personal best' : ''}</div>
+    $('card').innerHTML = `<div class="window catch"><div class="titlebar"><span>${metre ? '🏆 METRE BARRA' : c.firstEver ? '✨ New species' : '🎉 Landed'}</span></div><div class="body"><div class="cheer">${cheer}</div><canvas id="catchFish" role="img" aria-label="${c.fish.name}"></canvas>
+<b class="name">${c.fish.name}</b><div class="size">${c.fish.cm} cm · ${c.fish.kg < 1 ? c.fish.kg.toFixed(2) : c.fish.kg.toFixed(1)} kg${c.tank ? '' : ` · 🪙 ${c.verdict.keep ? c.value : Math.round(c.value * .8)}`}</div><div class="muted">${c.fish.label} · ${c.secs}s · ${c.jumps} jumps · ${c.runs} runs · peak ${c.peak.toFixed(1)} kg${c.record ? ' · ⭐ personal best' : ''}</div>
 <p>${c.tank ? 'Test tank: not recorded.' : c.verdict.why}</p>${c.tank ? '<button data-act="release">OK</button>' : `<div class="row">${c.verdict.keep ? `<button data-act="keep">Keep · ${c.value}</button>` : ''}<button data-act="release">Release · ${Math.round(c.value * .8)} + XP</button></div>`}</div></div>`;
+    const size = `${c.fish.cm} cm`, pay = Math.round(c.value * .8), line = `You caught ${/^The /.test(c.fish.name) ? '' : /^[AEIOU]/.test(c.fish.name) ? 'an ' : 'a '}${c.fish.name}! ${size} long. ${c.tank ? '' : c.verdict.keep ? `Keep it for ${c.value} coins, or let it go for ${pay} coins.` : `${c.verdict.why} You get ${pay} coins.`}`;
+    const again = document.createElement('button'); again.textContent = '🔊'; again.setAttribute('aria-label', 'Hear it again'); again.dataset.hear = ''; again.id = 'hearCatch';
+    const box = $('card').querySelector<HTMLElement>('.catch')!; box.dataset.say = line; box.querySelector('.titlebar')!.append(again);
+    helper.say(line, 'result', false, `${c.fish.name}, ${size}.`); waiting = false; news.splice(0).forEach((n) => helper.say(n, 'result'));
     scene.showCard($<HTMLCanvasElement>('catchFish'), c.fish.name);
   };
 
@@ -148,12 +183,29 @@ export function startApp(root: HTMLElement, game: Game): void {
 
   const SHOUT: Record<string, string> = { 'fight:jump': 'JUMPING! DROP THE ROD ▼', 'fight:run': 'Running! Let the drag work.', 'fight:shake': 'Head shakes. Keep it tight.', 'fight:charge': 'Swimming at you. Wind!', 'fight:snagged': 'In the snags! Stop winding, ease the drag.', 'fight:free': 'It swam out!', 'fight:surge': 'Surge!' };
   const handle = () => {
-    for (const ev of game.drain()) {
-      sound.event(ev.type, ev.text, ev.big); scene.effect(ev.type);
+    /* the cheer comes before any level or badge news from the same catch */
+    for (const ev of game.drain().sort((a, b) => +(b.type === 'landed') - +(a.type === 'landed'))) {
+      sound.event(ev.type, ev.big); scene.effect(ev.type);
       const text = ev.type === 'fight:structure' ? `Heading for cover! Pull ${game.fight && game.fight.side > 0 ? '◀' : '▶'}` : SHOUT[ev.type] ?? ev.text;
-      if (text) { $('status').textContent = text; scene.say(text, ev.big ? 3 : 1.8); }
+      const missed = (ev.type === 'status' && wasPhase === 'bite' && game.phase === 'ready' && !!text && !text.startsWith('Wound in')) || ev.type === 'lost';
+      if (ev.type === 'landed') {
+        const c = game.lastCatch!, grand = !['common', 'uncommon'].includes(c.agent.rarity), best = c.record && !c.firstEver;
+        cheer = (best ? CHEERS.best : grand ? CHEERS.big : CHEERS.catch).next(); if (best && grand) cheer = `${CHEERS.big.next()} ${cheer}`;
+        scene.say(cheer, 2.4); helper.say(cheer, 'result', true); waiting = true; news = [];
+      } else if (missed) {
+        /* kind words first, then what happened */
+        const kind = CHEERS.miss.next(), why = text!.replace(/^Lost an? .*?s\. /, ''); scene.say(kind, 3); helper.say(`${kind} ${why}`, 'result', true);
+      } else if (text) {
+        scene.say(text, ev.big ? 3 : 1.8);
+        if (ev.type === 'strike') { helper.say('Strike!', 'alert', true, text); cuedBite = game.bite; }
+        else if (ev.type === 'hooked') helper.say(ev.big ? 'Big fish! Hold on!' : 'Fish on!', 'result', true, text);
+        else if (ev.type === 'boof') helper.say('Wait for it.', 'result', true, text);
+        else if (waiting) news.push(text); /* the fish comes first, then levels and badges */
+        else helper.say(text, ['achievement', 'level', 'unlock', 'nibble'].includes(ev.type) ? 'result' : 'info', ev.type === 'nibble');
+      }
       if (ev.type === 'hooked' && game.fight) { const d = $<HTMLInputElement>('drag'); d.max = String(Math.round(game.fight.limit * 12) / 10); d.value = String(game.controls.drag); }
     }
+    wasPhase = game.phase;
     if (game.phase !== lastPhase) {
       if (game.phase === 'landed') { const wait = scene.startLeap(), shown = game.lastCatch; setTimeout(() => { if (game.phase === 'landed' && game.lastCatch === shown) card(); }, wait * 1000); } else if (lastPhase === 'landed') $('card').innerHTML = '';
       if (game.phase === 'ready') { fillRigs(); save(); }
@@ -164,7 +216,8 @@ export function startApp(root: HTMLElement, game: Game): void {
   let last = performance.now(), raf = 0;
   const loop = (now: number) => {
     const dt = Math.min(.25, (now - last) / 1000); last = now;
-    sound.enabled = game.save.settings.sound; sound.voice = game.save.settings.voice;
+    sound.enabled = game.save.settings.sound; helper.on = game.save.settings.voice; helper.slow = !!game.save.settings.slow;
+    $('status').setAttribute('aria-live', helper.on ? 'off' : 'polite');
     /* the world pauses while another window is on top */
     if (open === 'fish') game.update(dt);
     handle(); sound.frame(game, dt);
@@ -172,12 +225,17 @@ export function startApp(root: HTMLElement, game: Game): void {
     if (knotStart) $('knotMark').style.left = 50 + 48 * Math.sin((now - knotStart) / 250) + '%';
     const left = game.strikeLeft(), hit = $('strike');
     hit.classList.toggle('live', left !== null);
+    /* a surface take has its own pause, so it gets its cue when a strike will hold */
+    if (left !== null && game.bite && cuedBite !== game.bite) { cuedBite = game.bite; helper.say('Strike!', 'alert', true, 'STRIKE NOW!'); scene.say('STRIKE NOW!'); }
+    /* one gentle nudge each time the player has been still for 20 seconds */
+    if (game.phase !== 'ready') { idle = 0; hinted = false; }
+    else if (open === 'fish' && !hinted && !helper.talking && (idle += dt) > 20) { hinted = true; helper.say('Hold the big button to cast!', 'hint'); scene.say('Hold the big button to cast!', 4); }
     if (left !== null) { hit.style.setProperty('--left', left.toFixed(3)); hit.style.setProperty('--ring', left > .5 ? '#1fae3a' : left > .22 ? '#ff9a00' : '#e00000'); }
     if (now - lastHud > 90) { lastHud = now; hud(); }
     if (now - lastSave > 15000) { lastSave = now; save(); }
     if (!document.hidden) raf = requestAnimationFrame(loop);
   };
   /* nothing runs while the tab is hidden */
-  document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (!document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } });
+  document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (document.hidden) helper.stop(); else { last = performance.now(); raf = requestAnimationFrame(loop); } });
   fillRigs(); raf = requestAnimationFrame(loop);
 }

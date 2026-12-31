@@ -5,7 +5,7 @@ export class Sound {
   private master!: GainNode;
   private beds: Record<'water' | 'wind' | 'rain', GainNode> | null = null;
   private clickAt = 0; private birdAt = 2; private beatAt = 0;
-  enabled = true; voice = true;
+  enabled = true;
 
   unlock(): void {
     if (!this.ctx) {
@@ -41,23 +41,17 @@ export class Sound {
     s.buffer = buf; f.type = 'lowpass'; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur); g.gain.value = vol;
     s.connect(f).connect(g).connect(this.master); s.start();
   }
-  private speak(text: string): void {
-    if (!this.voice || !('speechSynthesis' in window)) return;
-    speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-AU'; speechSynthesis.speak(u);
-  }
-  event(type: string, text?: string, big?: boolean): void {
+  event(type: string, big?: boolean): void {
     if (type === 'cast') this.noise(.4, 500, 2400, .18);
     else if (type === 'splash' || type === 'fight:jump' || type === 'fight:surge') this.noise(type === 'fight:jump' ? .55 : .3, 1400, 250, .3);
     else if (type === 'boil') this.noise(.2, 900, 300, .1);
     else if (type === 'boof') { this.tone(120, .18, 'sine', .4, 0, 60); this.noise(.35, 1600, 300, .3); }
-    else if (type === 'strike') { this.tone(880, .09, 'square'); this.tone(1318, .14, 'square', .12, .1); this.speak('Strike!'); }
+    else if (type === 'strike') { this.tone(880, .09, 'square'); this.tone(1318, .14, 'square', .12, .1); }
     else if (type === 'twitch') this.tone(500, .05, 'square', .05);
-    else if (type === 'hooked') this.speak(big ? 'Big fish! Hold on!' : 'Fish on!');
     else if (type === 'coin') { this.tone(1568, .09); this.tone(2093, .2, 'sine', .12, .08); }
     else if (type === 'lost') { this.tone(300, .4, 'triangle', .15, 0, 120); }
     else if (type === 'landed' || type === 'achievement' || type === 'level' || type === 'unlock') {
       (big ? [523, 659, 784, 1047, 1319] : [523, 659, 784]).forEach((n, i) => this.tone(n, .25, 'triangle', .14, i * .11));
-      if (type === 'landed' && text) this.speak(text);
     }
   }
   /** Layered ambience plus reel, drag, birds, insects and the big-fish heartbeat. */

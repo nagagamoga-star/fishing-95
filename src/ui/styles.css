@@ -27,10 +27,21 @@ button.wide { width:100%; }
 #fishWin, .app { max-width:760px; margin:0 auto; }
 .hudline { display:flex; flex-wrap:wrap; gap:2px 10px; padding:4px 8px; font-size:12px; }
 #stage { position:relative; height:min(44vh,400px); min-height:270px; overflow:hidden; touch-action:manipulation; }
-#card { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:2; }
-.catch { pointer-events:auto; width:min(300px,94%); max-height:100%; overflow:auto; text-align:center; }
-.catch canvas { width:100%; aspect-ratio:260/104; display:block; margin:0 auto 4px; }
-.status { padding:6px 8px; min-height:36px; margin-bottom:8px; }
+#card { position:fixed; inset:0 0 52px; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:8; }
+.catch { pointer-events:auto; width:min(400px,96vw); max-height:100%; overflow:auto; text-align:center; font-size:14px; }
+.catch canvas { width:100%; aspect-ratio:360/192; display:block; margin:0 auto 6px; border:2px solid; border-color:var(--shadow) var(--light) var(--light) var(--shadow); }
+.catch .cheer { font-size:18px; font-weight:bold; color:var(--title); }
+.catch .name { font-size:24px; font-weight:bold; display:block; line-height:1.2; }
+.catch .size { font-size:17px; }
+.catch .row { justify-content:center; } .catch .row button { flex:1; font-weight:bold; min-height:48px; }
+.catch p { margin-top:4px; }
+/* read-aloud: tap a card, or its speaker */
+[data-say] { cursor:pointer; }
+.card [disabled] { pointer-events:none; }
+.card .ear, .entry .ear { float:right; width:40px; min-height:40px; margin:0 0 4px 6px; padding:2px; font-size:18px; }
+.pic { width:100%; aspect-ratio:360/192; display:block; margin-bottom:6px; background:#7b929b; }
+#appCaption { margin:0 8px 8px; padding:6px 8px; font-size:16px; font-weight:bold; min-height:34px; background:#ffffe1; border:1px solid #000; }
+.status { padding:6px 8px; min-height:52px; margin-bottom:8px; font-size:16px; font-weight:bold; line-height:1.25; }
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
 .grow { flex:1; }
 .slide { flex:1; min-width:130px; display:block; font-size:12px; margin-top:4px; }

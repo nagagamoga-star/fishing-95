@@ -1,4 +1,4 @@
-# Fishing 95 V3.0.1
+# Fishing 95 V3.1
 
 A Windows 95 flavoured fishing game set in a fictionalised North Queensland.
 TypeScript (strict), Canvas 2D, Vite, Vitest, Playwright. No runtime libraries.
@@ -21,6 +21,14 @@ Hold CAST (or Space) and release. Twitch: T. Net: N. Rod direction: arrow keys.
 See `docs/` for architecture, decisions, save migration, design and what is not done.
 
 ## Changelog
+### V3.1
+- Every species has a detailed side-on picture on the catch card and in the Fish Collection
+  (Journal). Fish you have not caught show as a dark shape named ???.
+- Voice help: cheers, reads messages, prices and catches aloud, and gives one gentle hint when idle.
+  Tap any card, or its speaker button, to hear it. Everything spoken is also shown as text.
+- Settings: one Voice help switch (it replaces Voice-over) and a slow speaking speed.
+- Save format and keys unchanged. The speed is one optional setting inside the existing save.
+
 ### V3.0.1
 - Strike window is now 2.8 s (4.2 s assisted), up from 1.2 to 1.6 s. A strike up to 0.3 s early also hooks.
   A ring around the STRIKE button shows the time left. The quick-reaction bonus keeps its old timing.
