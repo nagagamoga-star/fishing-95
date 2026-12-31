@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fishing 95 v1.1</title>
+<title>Fishing 95 v1.1.2</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { overflow-x: hidden; }
@@ -203,7 +203,11 @@
 <div class="window">
   <div class="titlebar"><span>⚙️ Options</span><span class="winbtns"><span>_</span><span>□</span><span>✕</span></span></div>
   <div class="body">
-    <p class="muted">Fishing 95 v1.1 — progress saves automatically in this browser.</p>
+    <p class="muted">Fishing 95 v1.1.2 — progress saves automatically in this browser.</p>
+    <div class="row">
+      <label><input type="checkbox" id="soundToggle"> 🔊 Sound effects</label>
+      <label><input type="checkbox" id="voiceToggle"> 🗣️ Voice-over</label>
+    </div>
     <div class="row"><button id="resetBtn">🗑️ Reset game</button></div>
   </div>
 </div>
@@ -257,12 +261,14 @@ var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-mot
 function fresh() {
   return { version:2, coins:0, caught:{}, totalCaught:0,
            levels:{ rod:0, bait:0, auto:0, luck:0 },
-           spot:'pond', unlocked:{ pond:true }, lastSeen:Date.now() };
+           spot:'pond', unlocked:{ pond:true }, lastSeen:Date.now(),
+           settings:{ sound:true, voice:true } };
 }
 function load() {
   try {
     var s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.levels) return Object.assign(fresh(), s);
+    if (s && s.levels) { var m2 = Object.assign(fresh(), s);
+      m2.settings = Object.assign({ sound:true, voice:true }, s.settings || {}); return m2; }
   } catch (e) {}
   try { /* migrate v1.0 save */
     var o = JSON.parse(localStorage.getItem(OLD_KEY));
@@ -312,6 +318,86 @@ function log(msg) {
   $('log').innerHTML = '<div>[' + time + '] ' + msg + '</div>' + $('log').innerHTML;
 }
 function setStatus(t) { $('status').textContent = t; }
+
+/* ---------- Sound effects (WebAudio, no audio files) + voice-over ---------- */
+var audioCtx = null, interacted = false, pendingSpeech = null, auVoice = null;
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return;
+  var vs = speechSynthesis.getVoices();
+  auVoice = vs.filter(function(v){ return v.lang === 'en-AU'; })[0] ||
+            vs.filter(function(v){ return /^en[-_]/i.test(v.lang); })[0] || null;
+}
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function initAudio() {
+  interacted = true;
+  if (!audioCtx) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  if (pendingSpeech) { var t = pendingSpeech; pendingSpeech = null; speak(t, true); }
+}
+document.addEventListener('pointerdown', initAudio);
+document.addEventListener('keydown', initAudio);
+function tone(freq, dur, type, vol, delay, slideTo) {
+  if (!state.settings.sound || !audioCtx) return;
+  var t = audioCtx.currentTime + (delay || 0);
+  var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol || 0.15, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function noiseBurst(dur, freqFrom, freqTo, vol, delay, type) {
+  if (!state.settings.sound || !audioCtx) return;
+  var t = audioCtx.currentTime + (delay || 0);
+  var len = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
+  var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  var d = buf.getChannelData(0);
+  for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  var src = audioCtx.createBufferSource(); src.buffer = buf;
+  var f = audioCtx.createBiquadFilter(); f.type = type || 'bandpass'; f.Q.value = 0.9;
+  f.frequency.setValueAtTime(freqFrom, t);
+  f.frequency.exponentialRampToValueAtTime(Math.max(40, freqTo), t + dur);
+  var g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol || 0.2, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+  src.start(t);
+}
+var sfx = {
+  click:  function(){ tone(1150, 0.04, 'square', 0.05); },
+  cast:   function(){ noiseBurst(0.38, 380, 1900, 0.16, 0, 'bandpass'); },
+  splash: function(big){ noiseBurst(big ? 0.45 : 0.28, 1100, 320, big ? 0.3 : 0.18, 0, 'lowpass'); },
+  bite:   function(){ tone(880, 0.09, 'square', 0.12); tone(1318, 0.13, 'square', 0.12, 0.1); },
+  reel:   function(){ for (var i = 0; i < 7; i++) tone(1500 - i * 90, 0.03, 'square', 0.07, i * 0.055); },
+  coin:   function(){ tone(1568, 0.09, 'sine', 0.16); tone(2093, 0.22, 'sine', 0.16, 0.08); },
+  jingle: function(big){
+    var notes = big ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784];
+    notes.forEach(function(n, i){ tone(n, big ? 0.34 : 0.2, 'triangle', 0.18, i * 0.11); });
+    if (big) tone(2093, 0.55, 'triangle', 0.16, notes.length * 0.11);
+  },
+  fanfare: function(){
+    [392, 523, 659, 784].forEach(function(n, i){ tone(n, 0.3, 'square', 0.09, i * 0.14); });
+    tone(1047, 0.6, 'square', 0.1, 0.58);
+  }
+};
+function speak(text, priority) {
+  if (!state.settings.voice || !('speechSynthesis' in window)) return;
+  if (!interacted) { pendingSpeech = text; return; }
+  if (priority) speechSynthesis.cancel();
+  var u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-AU'; u.rate = 1.05; u.pitch = 1;
+  if (auVoice) u.voice = auVoice;
+  speechSynthesis.speak(u);
+}
+document.addEventListener('click', function(e) {
+  var b = e.target.closest ? e.target.closest('button') : null;
+  if (b && !b.disabled && b.id !== 'castBtn' && b.id !== 'reelBtn') sfx.click();
+});
+
 
 /* ---------- Effects ---------- */
 function fxLayer() { return $('fx'); }
@@ -414,16 +500,18 @@ $('castBtn').onclick = function() {
   var bobber = $('bobber');
   bobber.hidden = false; bobber.classList.remove('dip');
   setStatus('Line cast at ' + spot().name + '… wait for the bobber to dip…');
-  splash(false);
+  sfx.cast(); setTimeout(function(){ sfx.splash(false); splash(false); }, 320);
   var wait = Math.max(600, (1800 + Math.random() * 3200) / (1 + state.levels.bait * 0.3));
   biteTimer = setTimeout(function() {
     phase = 'bite'; biteAt = Date.now();
     bobber.classList.add('dip');
     setStatus('🐟 BITE! REEL NOW!');
+    sfx.bite(); speak('Fish on! Reel!', true);
     splash(false);
     biteTimer = setTimeout(function() {
       if (phase !== 'bite') return;
       log('A fish got away at ' + spot().name + '.');
+      speak('It got away.', true);
       endCast('It got away… cast again.');
     }, 1400);
   }, wait);
@@ -439,16 +527,22 @@ $('reelBtn').onclick = function() {
   var reaction = Date.now() - biteAt;
   var mult = reaction < 350 ? 2 : reaction < 700 ? 1.5 : 1;
   var label = mult === 2 ? 'PERFECT!' : mult === 1.5 ? 'Great catch!' : 'Caught!';
+  sfx.reel(); sfx.splash(true);
   splash(true);
   var res = landFish(mult, label);
+  var rarePlus = ['rare','epic','legendary','mythic'].indexOf(res.fish.rarity) >= 0;
+  sfx.jingle(rarePlus);
+  speak(rarePlus ? res.fish.rarity + '! ' + res.fish.name + '! ' + res.coins + ' coins.'
+                 : res.fish.name + ', ' + res.coins + ' coins.', true);
   floater('+' + res.coins + ' 🪙');
-  if (['rare','epic','legendary','mythic'].indexOf(res.fish.rarity) >= 0) sparkleBurst();
+  if (rarePlus) sparkleBurst();
   showCatchCard(res.fish, res.coins, label);
   endCast(label + ' ' + res.fish.emoji + ' ' + res.fish.name + ' — ' + res.coins + ' coins (' + reaction + 'ms reaction).');
 };
 $('resetBtn').onclick = function() {
   if (!confirm('Reset Fishing 95? All progress will be lost.')) return;
-  state = fresh(); save();
+  var keepSettings = state.settings;
+  state = fresh(); state.settings = keepSettings; save();
   $('log').innerHTML = ''; $('catchSlot').innerHTML = '';
   applySpotTheme(); render();
   setStatus('Fresh start at Sunnyvale Pond. Cast your line!');
@@ -490,6 +584,7 @@ function renderSpots() {
       if (!s || state.coins < s.cost) return;
       state.coins -= s.cost; state.unlocked[s.id] = true; state.spot = s.id; save();
       applySpotTheme(); render(); sparkleBurst();
+      sfx.fanfare(); speak(s.name + ' unlocked! Happy fishing!', true);
       log('Unlocked ' + s.name + ' for ' + s.cost + ' coins!');
       setStatus('🎉 ' + s.name + ' unlocked! Cast your line!');
     };
@@ -498,6 +593,8 @@ function renderSpots() {
 
 /* ---------- Render ---------- */
 function render() {
+  $('soundToggle').checked = !!state.settings.sound;
+  $('voiceToggle').checked = !!state.settings.voice;
   $('stCoins').textContent = state.coins;
   $('trayCoins').textContent = state.coins;
   $('stCaught').textContent = state.totalCaught;
@@ -516,7 +613,7 @@ function render() {
       var u = UPGRADES.filter(function(x){ return x.id === b.getAttribute('data-buy'); })[0];
       var c = cost(u);
       if (state.coins < c) return;
-      state.coins -= c; state.levels[u.id]++;
+      state.coins -= c; state.levels[u.id]++; sfx.coin();
       log('Bought ' + u.name + ' Lv ' + state.levels[u.id] + ' for ' + c + ' coins.' +
           (u.id === 'rod' ? ' Now wielding: ' + rodName() + '.' : ''));
       save(); render();
@@ -531,6 +628,16 @@ function render() {
       '<div class="muted">' + (n ? 'Caught × ' + n + ' · ' + s.value + ' coins' : 'Not caught yet') + '</div></div>';
   }).join('');
 }
+
+$('soundToggle').onchange = function() {
+  state.settings.sound = this.checked; save();
+  if (this.checked) { initAudio(); sfx.coin(); }
+};
+$('voiceToggle').onchange = function() {
+  state.settings.voice = this.checked; save();
+  if (this.checked) { initAudio(); speak('Voice-over on. Tight lines!', true); }
+  else if ('speechSynthesis' in window) speechSynthesis.cancel();
+};
 
 /* ---------- Idle / offline ---------- */
 function autoCatches(seconds, rate) {
@@ -562,6 +669,7 @@ if (offlineSecs > 120 && state.levels.auto > 0) {
       '</div></div></div>';
     $('dialogOk').onclick = function() { $('dialogSlot').innerHTML = ''; };
     log('Offline: auto fishers earned ' + earned + ' coins.');
+    speak('Welcome back! Your auto fishers earned ' + earned + ' coins while you were away.');
   }
 }
 setInterval(function() { if (autoCatches(20, 1) > 0) { save(); render(); } }, 20000);
@@ -572,7 +680,7 @@ $('clock').textContent = new Date().toLocaleTimeString([], { hour:'2-digit', min
 
 applySpotTheme();
 save(); render();
-log('Welcome to Fishing 95 v1.1 at ' + spot().name + '.');
+log('Welcome to Fishing 95 v1.1.2 at ' + spot().name + '.');
 </script>
 </body>
 </html>

@@ -7,6 +7,16 @@ auto fishers that keep earning while the game is closed (up to 8 hours, half rat
 
 **Play:** https://nagagamoga-star.github.io/fishing-95/
 
+## Version 1.1.2
+
+- **Sound effects** synthesised live with WebAudio (no audio files):
+  cast whoosh, splash, bite alert, reel clicks, catch jingle (bigger for
+  rare-or-better), coin sound on purchases, unlock fanfare, button clicks
+- **Voice-over** via speech synthesis (Australian voice when available):
+  "Fish on! Reel!", catch announcements, spot unlocks and the offline
+  earnings summary
+- Sound and voice toggles in the Options window, saved with your progress
+
 ## Version 1.1
 
 - Faithful Windows 95 look: teal desktop, beveled windows, blue-gradient
