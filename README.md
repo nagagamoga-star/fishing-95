@@ -125,3 +125,7 @@ Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 ## 3D Island Bay
 
 Island Bay drawn in real 3D with Three.js, on the same rules as the main game. It is its own page (`/3d/`), opened with the **3D Bay** icon, so the main `index.html` stays a single file and carries no 3D code. Still a test: it keeps its own save (`fishing95-bay-3d-test`) and never touches your main progress. Code: `src/bay.html`, `src/bay.ts`, `src/render3d/`. `npm run build` writes it to `dist/3d/`.
+
+## Saltwake adventure prototype
+
+The classic Windows 95 game is unchanged. A separate playable prototype of the fishing adventure lives at `/adventure/` after `npm run build`. Walk Saltwake Estuary, take the kayak, look under the water, cast, fight, and fill a journal. Vision and research: `docs/vision/`. Code: `src/adventure/`. Local play: `npm run dev:adventure`.

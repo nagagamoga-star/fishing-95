@@ -1,0 +1,30 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1814; font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #f4efe4; }
+#app, #view { position: absolute; inset: 0; }
+#estuary { display: block; width: 100%; height: 100%; touch-action: none; }
+#hud { position: absolute; inset: 0; pointer-events: none; }
+#hud button, #hud input, #hud .stick, #hud .look, #hud .catch { pointer-events: auto; }
+.top { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; gap: 8px; text-shadow: 0 1px 4px #000; font-size: 14px; }
+.msg { position: absolute; top: 42px; left: 12px; right: 12px; font-size: 15px; text-shadow: 0 1px 4px #000; }
+.quest { position: absolute; top: 68px; left: 12px; max-width: 28rem; background: #14241fcc; padding: 8px 10px; border-radius: 10px; font-size: 13px; }
+.fight { position: absolute; left: 12px; right: 12px; bottom: 168px; background: #14241fcc; padding: 8px 10px; border-radius: 10px; }
+.fight label { display: block; margin: 4px 0; }
+.fight i { display: inline-block; height: 10px; width: 40%; background: #d8efe8; border-radius: 6px; }
+.fight input { width: 60%; }
+.catch { position: absolute; left: 16px; right: 16px; top: 38%; background: #1c332bcc; padding: 16px; border-radius: 14px; text-align: center; font-size: 18px; }
+.stick { position: absolute; left: 16px; bottom: 22px; width: 112px; height: 112px; border-radius: 50%; background: #14241f99; border: 2px solid #f4efe455; }
+.stick b { position: absolute; left: 36px; top: 36px; width: 40px; height: 40px; border-radius: 50%; background: #f4efe4cc; }
+.look { position: absolute; right: 0; top: 90px; bottom: 170px; width: 42%; }
+.btns { position: absolute; right: 12px; bottom: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btns button, .fight button { min-width: 92px; min-height: 48px; border: 0; border-radius: 12px; background: #e8c36a; color: #1a1408; font-weight: 700; font-size: 15px; }
+.power { position: absolute; left: 50%; bottom: 150px; width: 160px; height: 12px; margin-left: -80px; background: #14241f; border-radius: 8px; overflow: hidden; }
+.power i { display: block; height: 100%; background: #2ecc40; }
+.help { position: absolute; left: 140px; right: 220px; bottom: 8px; margin: 0; font-size: 11px; opacity: .75; }
+@media (max-width: 700px) {
+  .help { display: none; }
+  .quest { max-width: 92%; }
+  .top { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .msg { top: 58px; }
+  .quest { top: 84px; }
+}
