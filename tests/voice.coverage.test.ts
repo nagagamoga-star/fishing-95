@@ -4,6 +4,7 @@ import { manifest } from '../scripts/voice/manifest';
 import { keyOf, plan } from '../src/audio/clips';
 import { inWords, phrases, spoken } from '../src/audio/helper';
 import { SPECIES } from '../src/data/fish';
+import { ACHIEVEMENTS, CHALLENGES } from '../src/data/progression';
 import { LOCATIONS } from '../src/data/locations';
 import { freshSave } from '../src/persist/schema';
 import { Game } from '../src/sim/game';
@@ -35,5 +36,7 @@ describe('the recorded announcer', () => {
     const gaps = new Set<string>(); for (const save of [freshSave(0), s]) for (const w of ['map', 'shop', 'journal', 'career'] as const) for (const m of renderWindow(w, new Game(save, 3)).matchAll(/data-say="([^"]*)"/g)) for (const x of missing(m[1]!.replace(/&amp;/g, '&'))) gaps.add(x);
     expect([...gaps]).toEqual([]);
   });
+  it('can announce every challenge and achievement', () => { expect([...CHALLENGES, ...ACHIEVEMENTS].flatMap((g) => missing(`${g.name} complete: +${g.reward} coins.`))).toEqual([]); });
+  it('finds a way round a dead end', () => { const k = new Set(['five species', 'five', 'species complete plus', 'ten', 'coins']); expect(plan('Five species complete: plus ten coins.', (x) => k.has(x))).toEqual(['five', 'species complete plus', 'ten', 'coins']); });
   it('keeps keys simple', () => { expect(keyOf("Barra... BOOM!")).toBe('barra boom'); expect(keyOf('thirty-four')).toBe('thirty-four'); });
 });
