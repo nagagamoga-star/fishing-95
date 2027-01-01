@@ -5,7 +5,11 @@ const listen = (page: Page) => page.addInitScript(() => {
   const fake = { get speaking() { return !!cur; }, pending: false, getVoices: () => [], addEventListener() {}, cancel() { clearTimeout(timer); const u = cur; if (u) log[log.length - 1]!.cut = true; cur = null; u?.onerror?.(new Event('error')); },
     speak(u: any) { if (cur) overlaps++; cur = u; log.push({ t: Math.round(performance.now()), text: u.text }); timer = setTimeout(() => { cur = null; u.onend?.(new Event('end')); }, u.text.length * 45 / u.rate); } };
   Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
-  (window as any).speech = { log, overlaps: () => overlaps };
+  (window as any).speech = { log, overlaps: () => overlaps, recorded: 0 };
+  /* the recorded announcer writes to the same log, so the two can never talk over each other unnoticed */
+  const wait = setInterval(() => { const a = (window as any).announcer; if (!a?.play) return; clearInterval(wait); const play = a.play.bind(a);
+    a.play = (text: string, hall: boolean, rate: number, done: () => void) => { if (cur) overlaps++; const me = (cur = {}), line: any = { t: Math.round(performance.now()), text }; log.push(line); (window as any).speech.recorded++;
+      const stop = play(text, hall, rate, () => { if (cur === me) cur = null; done(); }); return () => { line.cut = true; if (cur === me) cur = null; stop(); }; }; }, 5);
 });
 /** Lines are spoken a phrase at a time, so look at everything said as one string. */
 const all = async (p: Page) => (await heard(p)).join(' ');
@@ -19,7 +23,7 @@ const open = async (page: Page) => { const errors: string[] = []; page.on('pagee
 test('catch: cheer, then name and coins, with a picture and no overlap', async ({ page }) => {
   const errors = await open(page);
   await page.click('#title'); await page.evaluate(() => { const g = (window as any).game; g.hookTank('Coral Trout', 'trophy'); }); await land(page);
-  await expect(page.locator('.catch img.photo')).toBeVisible({ timeout: 60000 }); await expect(page.locator('#catchFish')).toBeHidden(); await expect(page.locator('.credit')).toContainText('CC BY 2.0'); await page.waitForTimeout(9000);
+  await expect(page.locator('.catch img.photo')).toBeVisible({ timeout: 60000 }); await expect(page.locator('#catchFish')).toBeHidden(); await expect(page.locator('.credit')).toContainText('CC BY 2.0'); await page.waitForTimeout(22000); /* real recordings take real time */
   const said = await heard(page), i = said.indexOf('You caught a Coral Trout!');
   expect(i).toBeGreaterThan(0); expect(said[i - 1]).toMatch(/[!?]$/); expect(said.join(' ')).toMatch(/You caught a Coral Trout! [a-z-]+ (hundred and [a-z-]+ )?centimetres long\..*coins/); expect(await page.locator('.catch .fact').count()).toBe(1); /* first of its kind */ expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0);
   await page.screenshot({ path: 'test-results/catch-card.png' });
@@ -46,4 +50,24 @@ test('shop and map read aloud; silent when off; one hint per idle spell', async 
   expect((await heard(page)).length).toBe(quiet);
   await page.reload(); await page.waitForFunction(() => (window as any).game); const s = await page.evaluate(() => (window as any).game.save); expect(s.settings.slow).toBe(true); expect(s.settings.voice).toBe(false); expect(s.version).toBe(3); expect(s.caught.Bream).toBe(1);
   expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0); expect(errors).toEqual([]);
+});
+
+test('the recorded announcer does the talking, even on a phone with no voice of its own', async ({ page }) => {
+  const errors: string[] = [], outside: string[] = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('request', (r) => { if (!/^(data|blob):/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') outside.push(r.url()); });
+  await listen(page); await page.addInitScript(() => Object.defineProperty(window, 'speechSynthesis', { value: undefined, configurable: true }));
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/#debug'); await page.waitForFunction(() => (window as any).game && (window as any).announcer?.play);
+  await page.click('#title'); await page.waitForTimeout(1500); expect(await page.evaluate(() => (window as any).speech.recorded)).toBeGreaterThan(0);
+  await page.evaluate(() => (window as any).game.hookTank('Barramundi', 'trophy')); await land(page); await expect(page.locator('.catch')).toBeVisible({ timeout: 60000 }); await page.waitForTimeout(14000);
+  expect(await all(page)).toMatch(/You caught a Barramundi! .*centimetres long/);
+  /* turning the splashes off leaves the announcer on */
+  await page.click('[data-act="release"]'); await page.click('[data-app="settings"]'); await expect(page.locator('#voice95')).toHaveValue('*announcer'); await page.uncheck('[data-set="sound"]'); await page.click('#close');
+  const n = (await heard(page)).length; await page.click('[data-app="shop"]'); await page.locator('.card .ear').first().click(); await page.waitForTimeout(3000); expect((await heard(page)).length).toBeGreaterThan(n);
+  expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0); expect(errors).toEqual([]); expect(outside).toEqual([]);
+});
+
+test('choosing a phone voice turns the recordings off', async ({ page }) => {
+  const errors = await open(page); await page.click('#title'); await page.waitForTimeout(800);
+  await page.click('[data-app="settings"]'); await page.evaluate(() => { const s = document.querySelector('#voice95') as HTMLSelectElement; s.selectedIndex = 1; s.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(600);
+  const n = await page.evaluate(() => (window as any).speech.recorded); await page.click('#close'); await page.click('[data-app="shop"]'); await page.locator('.card .ear').first().click(); await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as any).speech.recorded)).toBe(n); expect(await page.evaluate(() => (window as any).game.save.settings.announcer)).toBe(false); expect(await page.evaluate(() => (window as any).speech.overlaps())).toBe(0); expect(errors).toEqual([]);
 });

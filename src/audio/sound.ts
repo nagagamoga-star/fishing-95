@@ -18,6 +18,7 @@ export class Sound {
   private beds: Record<Bed, GainNode> | null = null;
   private wander: Record<Bed, Wander> = { lap: { now: .5, to: .5, left: 0 }, flow: { now: .8, to: .8, left: 0 }, surf: { now: .3, to: .3, left: 0 }, wind: { now: .5, to: .5, left: 0 }, rain: { now: 1, to: 1, left: 0 } };
   private clickAt = 0; private birdAt = 12; private beatAt = 0; private free = 0; private lastJingle = { name: '', at: -9 }; private vol = -1; private airOn = -1;
+  private mic: { ctx: AudioContext; node: GainNode; hall: GainNode } | null = null; private ducked = false;
   enabled = true; ambience = true; volume = .8;
   /** Names of the sounds played, newest last, for testing. */
   readonly played: string[] = [];
@@ -40,12 +41,18 @@ export class Sound {
   attach(ctx: BaseAudioContext): void {
     this.ctx = ctx; const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -10; limit.knee.value = 8; limit.ratio.value = 12; limit.attack.value = .003; limit.release.value = .16; limit.connect(ctx.destination);
     this.fx = ctx.createGain(); this.fx.gain.value = this.enabled ? this.volume : 0; this.fx.connect(limit); this.air = ctx.createGain(); this.air.gain.value = 0; this.air.connect(limit);
+    { const c = ctx as AudioContext, node = ctx.createGain(), hall = ctx.createGain(); node.gain.value = .95; node.connect(limit); hall.connect(node); for (const [d, v] of [[.09, .16], [.19, .1], [.31, .06]] as const) { const e = ctx.createDelay(.5), g = ctx.createGain(); e.delayTime.value = d; g.gain.value = v; hall.connect(e).connect(g).connect(node); } this.mic = { ctx: c, node, hall }; }
     const noise = (secs: number, soft: number) => { const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * secs), ctx.sampleRate), d = b.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = last * soft + (Math.random() * 2 - 1) * (1 - soft); d[i] = last; } /* join the ends so the loop has no click */ const n = Math.floor(ctx.sampleRate * .05); for (let i = 0; i < n; i++) d[d.length - n + i] = d[d.length - n + i]! * (1 - i / n) + d[i]! * (i / n); return b; };
     this.hiss = noise(1.7, 0); this.tick = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .012), ctx.sampleRate); { const d = this.tick.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; }
     /* two long noises of unmatched length, each moved by its own slow wander, so no pattern comes round again */
     const long = [noise(9.7, .55), noise(13.3, .8)], bed = (b: number, type: BiquadFilterType, freq: number, q: number, side: number) => { const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = long[b]!; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; let end: AudioNode = src.connect(f).connect(g); if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = side; end = end.connect(p); } end.connect(this.air); src.start(0, Math.random() * 9); return g; };
     this.beds = { lap: bed(1, 'lowpass', 480, .5, -.25), flow: bed(0, 'bandpass', 820, .5, .2), surf: bed(1, 'lowpass', 900, .3, .1), wind: bed(0, 'bandpass', 520, .7, .3), rain: bed(0, 'highpass', 2600, .3, 0) };
   }
+
+  /** Where the recorded announcer plays: beside the effects, so switching those off leaves him talking. */
+  voice(): { ctx: AudioContext; node: AudioNode; hall: AudioNode } | null { return this.mic; }
+  /** Effects step back while the announcer speaks. */
+  duck(on: boolean): void { this.ducked = on; }
 
   /* ---------- building blocks ---------- */
   private get live(): boolean { return !!this.ctx && this.enabled && this.volume > 0; }
@@ -125,8 +132,8 @@ export class Sound {
   /** The quiet bed under everything, plus reel, drag and the big-fish heartbeat. */
   frame(g: Game, dt: number): void {
     if (!this.ctx || !this.beds) return;
-    const e = g.env, now = this.ctx.currentTime, v = this.enabled ? this.volume : 0, a = this.ambience ? 1 : 0, p = PLACES[g.loc.id] ?? PLACES.pond!;
-    if (v !== this.vol) { this.vol = v; this.fx.gain.setTargetAtTime(v, now, .03); } if (a !== this.airOn) { this.airOn = a; this.air.gain.setTargetAtTime(a, now, .4); }
+    const e = g.env, now = this.ctx.currentTime, v = this.enabled ? this.volume * (this.ducked ? .6 : 1) : 0, a = this.ambience ? 1 : 0, p = PLACES[g.loc.id] ?? PLACES.pond!;
+    if (v !== this.vol) { this.vol = v; this.fx.gain.setTargetAtTime(v, now, .05); } if (a !== this.airOn) { this.airOn = a; this.air.gain.setTargetAtTime(a, now, .4); }
     if (a) {
       /* each layer drifts to a new random level, over a new random time */
       const drift = (k: Bed, lo: number, hi: number, short: number, long: number) => { const w = this.wander[k]; if ((w.left -= dt) <= 0) { w.left = short + Math.random() * (long - short); w.to = lo + Math.random() * (hi - lo); } w.now += (w.to - w.now) * Math.min(1, dt / (short * .55)); return w.now; };

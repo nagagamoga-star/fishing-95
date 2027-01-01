@@ -23,6 +23,13 @@ stops if the two do not match.
 
 Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
+## Version 3.5
+
+- The helper voice is now a recorded announcer, so it sounds the same on every phone instead of using the phone's own robotic voice. 964 short clips are packed inside `index.html`; nothing is fetched from anywhere else.
+- The recordings sit at the end of the page, so the game opens before they have finished downloading.
+- Options still lists the phone's own voices. The How to Play guide, and phones that cannot play the recordings, use the phone voice.
+- Voice made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Scripts to record it again are in `scripts/voice/`.
+
 ## Version 3.4
 
 - **The helper is now a big-game announcer:** deep, unhurried and theatrical, with a dramatic

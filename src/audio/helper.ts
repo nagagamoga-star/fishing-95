@@ -45,7 +45,7 @@ export function spoken(text: string): string {
     .replace(/(\d)\s*cm\b/g, '$1 centimetres').replace(/(\d)\s*kg\b/g, '$1 kilos').replace(/(\d)\s*m\b/g, '$1 metres').replace(/(\d)\s*km\/h\b/g, '$1 kilometres an hour').replace(/(\d)\s*s\b/g, '$1 seconds').replace(/(\d)-(\d+)\s*g\b/g, '$1 to $2 grams').replace(/(\d)\s*lb\b/g, '$1 pound')
     .replace(/\+\s*(\d)/g, 'plus $1').replace(/\bXP\b/g, 'experience').replace(/(\d+)\/(\d+)/g, '$1 out of $2').replace(/\s*·\s*/g, '. ')
     .replace(/(\d+)\.(\d+)/g, (_, a, b) => `${inWords(+a)} point ${[...(b as string).replace(/0+$/, '') || '0'].map((d) => ONES[+d]).join(' ')}`).replace(/\d+/g, (d) => inWords(+d))
-    .replace(/\bone (centimetre|kilometre|metre|kilo|second|gram|coin)s\b/g, 'one $1')
+    .replace(/(?<!-|and |point )\bone (centimetre|kilometre|metre|kilo|second|gram|coin)s\b/g, 'one $1')
     .replace(/\b[A-Z]{3,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()).replace(/\.\s*(?=[.!?…])/g, '').replace(/\s+([.,!?…])/g, '$1').replace(/\s+/g, ' ').trim();
 }
 
@@ -93,24 +93,29 @@ function voiceScore(v: SpeechSynthesisVoice): number {
 }
 /** The device's English voices, most natural first. */
 export function englishVoices(): SpeechSynthesisVoice[] {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  if (typeof window === 'undefined' || !window.speechSynthesis) return [];
   return window.speechSynthesis.getVoices().filter((v) => voiceScore(v) >= 0).sort((a, b) => voiceScore(b) - voiceScore(a));
 }
 function bestVoice(name: string): SpeechSynthesisVoice | null { const list = englishVoices(); return list.find((v) => v.name === name) ?? list[0] ?? null; }
 
+/** Anything that can say a phrase from recordings. */
+export interface Recorder { /** still downloading */ readonly waiting?: boolean; can(text: string): boolean; play(text: string, hall: boolean, rate: number, done: () => void): () => void }
+
 export class Helper {
+  /** The recorded announcer, used whenever he has the words; the device's own voice covers the rest. */
+  recorder: Recorder | null = null; recorded = true; private halt: (() => void) | null = null;
   on = true; slow = false; private voiceName = '';
   /** Shows the words, whether or not the voice is on. */
   caption: (text: string, level: Level) => void = () => {};
   private queue: Line[] = []; private now: Line | null = null; private token = 0; private timer = 0; private ready = false;
-  private voice: SpeechSynthesisVoice | null = null; private recent = { text: '', at: -1e9 }; private saying: SpeechSynthesisUtterance | null = null;
+  private voice: SpeechSynthesisVoice | null = null; private recent = { text: '', at: -1e9 }; private saying: object | null = null;
 
   constructor() {
     if (!this.synth) return;
     const pick = () => { this.voice = bestVoice(this.voiceName); };
     pick(); this.synth.addEventListener?.('voiceschanged', pick);
   }
-  private get synth(): SpeechSynthesis | null { return typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null; }
+  private get synth(): SpeechSynthesis | null { return (typeof window !== 'undefined' && window.speechSynthesis) || null; }
   get talking(): boolean { return !!this.now || this.queue.length > 0; }
   /** Remembers the player's choice; an empty name means the best one found. */
   setVoice(name: string): void { if (name === this.voiceName) return; this.voiceName = name; this.voice = bestVoice(name); }
@@ -124,7 +129,7 @@ export class Helper {
     if (!now && level !== 'alert' && words === this.recent.text && t - this.recent.at < 4000) return; /* button mashing */
     this.recent = { text: words, at: t };
     if (show) this.caption(show, level); /* an empty caption means the words are already on screen */
-    if (!this.on || !this.synth || !this.ready) return;
+    if (!this.on || !this.ready || (!this.synth && !this.recorder)) return;
     const line: Line = { mood, text: words, show, level, at: t }, r = RANK[level];
     if (now || level === 'alert') { this.queue = []; this.play(line); return; }
     if (!this.now) { this.play(line); return; }
@@ -134,22 +139,26 @@ export class Helper {
     if (level === 'info') this.queue = this.queue.filter((q) => q.level !== 'info'); /* only the newest matters */
     this.queue.push(line); this.queue = this.queue.slice(-4);
   }
-  stop(): void { this.queue = []; this.token++; this.now = null; clearTimeout(this.timer); this.synth?.cancel(); }
+  stop(): void { this.queue = []; this.token++; this.now = null; clearTimeout(this.timer); this.halt?.(); this.halt = null; this.synth?.cancel(); }
 
   private play(line: Line): void {
-    const s = this.synth!, mine = ++this.token, busy = s.speaking || s.pending, alert = line.level === 'alert', parts = phrases(line.text, line.mood);
+    const s = this.synth, mine = ++this.token, busy = !!s && (s.speaking || s.pending), alert = line.level === 'alert', parts = phrases(line.text, line.mood);
     clearTimeout(this.timer); this.now = line;
-    if (busy) s.cancel();
+    this.halt?.(); this.halt = null; if (busy) s!.cancel();
     const speak = (i: number): void => {
       if (mine !== this.token) return;
       const p = parts[i]; if (!p) { this.now = null; this.next(); return; }
-      this.voice ??= bestVoice(this.voiceName);
-      const u = new SpeechSynthesisUtterance(p.text); u.rate = p.rate * (this.slow ? (alert ? .9 : .78) : 1); u.pitch = p.pitch; u.volume = p.volume;
-      if (this.voice) u.voice = this.voice; u.lang = this.voice?.lang.replace('_', '-') ?? 'en-AU';
-      const done = () => { if (mine !== this.token || u !== this.saying) return; this.saying = null; clearTimeout(this.timer); if (i + 1 < parts.length) this.timer = window.setTimeout(() => speak(i + 1), p.gap * (this.slow ? 1.5 : 1)); else speak(i + 1); };
-      this.saying = u; u.onend = done; u.onerror = done; s.speak(u);
+      const me = {}, finish = () => { if (mine !== this.token || me !== this.saying) return; this.saying = null; this.halt = null; clearTimeout(this.timer); if (i + 1 < parts.length) this.timer = window.setTimeout(() => speak(i + 1), p.gap * (this.slow ? 1.6 : 1)); else speak(i + 1); };
+      this.saying = me; let stop: () => void;
+      if (this.recorded && this.recorder?.waiting) { this.timer = window.setTimeout(finish, 500 + p.text.length * 45); return; } /* captions only for a moment, rather than switch voices halfway */
+      if (this.recorded && this.recorder?.can(p.text)) stop = this.halt = this.recorder.play(p.text, line.mood === 'big' || line.mood === 'huge' || (line.mood === 'awe' && p.volume === 1), this.slow ? .87 : 1, finish);
+      else if (s) {
+        this.voice ??= bestVoice(this.voiceName);
+        const u = new SpeechSynthesisUtterance(p.text); u.rate = p.rate * (this.slow ? (alert ? .9 : .78) : 1); u.pitch = p.pitch; u.volume = p.volume;
+        if (this.voice) u.voice = this.voice; u.lang = this.voice?.lang.replace('_', '-') ?? 'en-AU'; u.onend = finish; u.onerror = finish; stop = () => s.cancel(); s.speak(u);
+      } else { finish(); return; }
       /* a phone that never reports the end must not silence the helper, or let lines overlap */
-      this.timer = window.setTimeout(() => { if (mine === this.token && u === this.saying) { s.cancel(); done(); } }, 3000 + (p.text.length * 110) / u.rate);
+      this.timer = window.setTimeout(() => { if (mine === this.token && me === this.saying) { stop(); finish(); } }, 3000 + (p.text.length * 110) / (p.rate * (this.slow ? .78 : 1)));
     };
     /* some browsers drop a line that follows cancel() in the same breath */
     this.timer = window.setTimeout(() => speak(0), busy ? 60 : 0);

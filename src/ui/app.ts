@@ -3,6 +3,8 @@ import { Game, type GameEvent } from '../sim/game';
 import { HOOKS, LEADERS, LINES, REELS, RODS, SIZES, TECH, type Rig } from '../data/tackle';
 import { freshSave } from '../persist/schema';
 import { writeSave } from '../persist/store';
+import { Announcer } from '../audio/announcer';
+import { LINES as CALLS } from '../audio/lines';
 import { Sound } from '../audio/sound';
 import { CHEERS, cheerFor, Deck, Helper, moodFor } from '../audio/helper';
 import { FISH_FACTS, PLACE_FACTS, WELCOMES } from '../data/facts';
@@ -10,7 +12,7 @@ import { species } from '../data/fish';
 import { photoOf } from '../data/photos';
 import { thumb } from '../render/portrait';
 import { PondScene } from '../render/PondScene';
-import { APPS, RESET_CONFIRM, renderWindow, type AppId } from './windows';
+import { ANNOUNCER, APPS, RESET_CONFIRM, renderWindow, type AppId } from './windows';
 import type { RodPos } from '../sim/fight';
 import type { Vessel } from '../data/locations';
 import { moonName } from '../sim/environment';
@@ -20,7 +22,8 @@ const RIGS: [keyof Rig, string, Record<string, { name: string; level?: number }>
   ['tech', 'Technique', TECH], ['size', 'Lure size', SIZES], ['rod', 'Rod', RODS], ['reel', 'Reel', REELS], ['line', 'Line', LINES], ['leader', 'Leader', LEADERS], ['hook', 'Hook', HOOKS]];
 
 export function startApp(root: HTMLElement, game: Game): void {
-  const sound = new Sound(), helper = new Helper();
+  const sound = new Sound(), helper = new Helper(), announcer = new Announcer(() => sound.voice(), (on) => sound.duck(on)); helper.recorder = announcer; let warmed = false;
+  const wake = () => { sound.unlock(); helper.unlock(); if (!warmed && sound.voice() && !announcer.waiting) { warmed = true; announcer.warm([...CALLS.bite, ...CALLS.biteRare]); } };
   /* facts come round like the cheers: all of them before any repeat */
   const decks = new Map<string, Deck>(), fact = (book: Record<string, readonly string[]>, key: string) => { let d = decks.get(key); if (!d) { if (!book[key]) return ''; decks.set(key, d = new Deck(book[key]!)); } return d.next(); };
   /** What a coin or unlock event should sound like: only the button that caused it knows. */
@@ -120,7 +123,7 @@ export function startApp(root: HTMLElement, game: Game): void {
       if (t.dataset.set === 'voice') { helper.on = t.checked; if (t.checked) helper.say('Voice help is on.', 'result', true); else { helper.stop(); helper.caption('Voice help is off.', 'info'); } }
       else helper.say(`${{ sound: 'Sound', ambience: 'Background sounds', assist: 'Assisted fishing', motion: 'Water animation' }[t.dataset.set as 'sound']} ${t.checked ? 'on' : 'off'}.`, 'info', true); }
     if (t.id === 'vol95') { sound.volume = game.save.settings.volume; sound.play('splash', { dist: 30 }); save(); }
-    if (t.id === 'voice95') { game.save.settings.voiceName = t.value; helper.setVoice(t.value); save(); helper.say("G'day! This is my new voice. How do I sound?", 'result', true); }
+    if (t.id === 'voice95') { const own = t.value === ANNOUNCER; game.save.settings.announcer = helper.recorded = own; if (!own) { game.save.settings.voiceName = t.value; helper.setVoice(t.value); } save(); helper.say("G'day! This is my new voice. How do I sound?", 'result', true); }
     if (t.id === 'speed95') { game.save.settings.slow = helper.slow = t.value === 'slow'; save(); helper.say(helper.slow ? 'I will talk slowly.' : 'I will talk at normal speed.', 'result', true); }
   });
   root.addEventListener('click', (e) => {
@@ -149,12 +152,12 @@ export function startApp(root: HTMLElement, game: Game): void {
     save(); showApp(open);
   });
   document.addEventListener('pointerdown', () => {
-    sound.unlock(); helper.unlock();
+    wake();
     /* say hello once, unless they are already busy with something */
     if (!greeted) { greeted = true; setTimeout(() => { if (open === 'fish' && game.phase === 'ready' && !helper.talking) helper.say('Welcome to Fishing 95! Hold the big button, then let go to cast.', 'info', false, undefined, 'show'); }, 700); }
   });
   document.addEventListener('keydown', (e) => {
-    sound.unlock(); helper.unlock(); greeted = true;
+    wake(); greeted = true;
     if (e.repeat || open !== 'fish' || /SELECT|INPUT/.test((e.target as HTMLElement).tagName)) return;
     const k = e.key.toLowerCase();
     if (k === ' ') { e.preventDefault(); if (game.phase === 'ready') game.castStart(); else if (game.phase === 'bite') game.strike(); else game.controls.wind = true; }
@@ -272,7 +275,7 @@ export function startApp(root: HTMLElement, game: Game): void {
   let last = performance.now(), raf = 0;
   const loop = (now: number) => {
     const dt = Math.min(.25, (now - last) / 1000); last = now;
-    sound.enabled = game.save.settings.sound; sound.ambience = game.save.settings.ambience; sound.volume = game.save.settings.volume; helper.on = game.save.settings.voice; helper.slow = !!game.save.settings.slow; helper.setVoice(game.save.settings.voiceName ?? '');
+    sound.enabled = game.save.settings.sound; sound.ambience = game.save.settings.ambience; sound.volume = game.save.settings.volume; helper.on = game.save.settings.voice; helper.recorded = game.save.settings.announcer; helper.slow = !!game.save.settings.slow; helper.setVoice(game.save.settings.voiceName ?? '');
     $('status').setAttribute('aria-live', helper.on ? 'off' : 'polite');
     /* the world pauses while another window is on top */
     if (open === 'fish') game.update(dt);
@@ -293,6 +296,6 @@ export function startApp(root: HTMLElement, game: Game): void {
   };
   /* nothing runs while the tab is hidden */
   document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); sound.sleep(document.hidden); if (document.hidden) helper.stop(); else { last = performance.now(); raf = requestAnimationFrame(loop); } });
-  if (location.hash === '#debug') (window as unknown as { sound: Sound }).sound = sound;
+  if (location.hash === '#debug') Object.assign(window, { sound, announcer });
   fillRigs(); raf = requestAnimationFrame(loop);
 }
