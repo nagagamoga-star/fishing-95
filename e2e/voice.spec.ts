@@ -37,10 +37,10 @@ test('catch: cheer, then name and coins, with a picture and no overlap', async (
 
 test('shop and map read aloud; silent when off; one hint per idle spell', async ({ page }) => {
   const errors = await open(page);
-  await page.click('#title'); await page.click('[data-app="shop"]'); await page.locator('.card', { hasText: 'Lucky Lure' }).locator('b').first().click(); await page.waitForTimeout(9000);
+  await page.click('#title'); await page.click('[data-app="shop"]'); await page.locator('.card', { hasText: 'Lucky Lure' }).locator('b').first().click(); await page.waitForTimeout(16000);
   expect(await all(page)).toMatch(/Lucky Lure\. .*costs one hundred and fifty coins\. You need one hundred and fifty more/); await expect(page.locator('#appCaption')).toContainText('Lucky Lure');
   await page.screenshot({ path: 'test-results/shop.png' });
-  await page.click('#close'); await page.click('[data-app="map"]'); await page.locator('.card', { hasText: 'Ross River' }).locator('button[disabled]').click({ force: true, noWaitAfter: true }).catch(() => {}); await page.locator('.card', { hasText: 'Ross River' }).locator('.ear').click(); await page.waitForTimeout(9000);
+  await page.click('#close'); await page.click('[data-app="map"]'); await page.locator('.card', { hasText: 'Ross River' }).locator('button[disabled]').click({ force: true, noWaitAfter: true }).catch(() => {}); await page.locator('.card', { hasText: 'Ross River' }).locator('.ear').click(); await page.waitForTimeout(16000);
   expect(await all(page)).toMatch(/Ross River\..*five hundred coins/);
   await page.click('#close'); await page.waitForTimeout(46000);
   expect((await heard(page)).filter((x) => x === 'Hold the big button to cast!')).toHaveLength(1); await expect(page.locator('#status')).toHaveText('Hold the big button to cast!');

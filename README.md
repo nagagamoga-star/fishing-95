@@ -13,7 +13,8 @@ external files (fish photos embedded as data URIs).
 ## Changing the game
 
 **Do not edit `index.html` by hand.** It is generated from `src/`, and the deploy
-stops if the two do not match.
+stops if the two do not match: run `npm run build` and commit `index.html` with
+every change, including a new voice.
 
     npm ci
     npm run dev        # local play
@@ -23,9 +24,19 @@ stops if the two do not match.
 
 Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
-## Version 3.6
+## Version 3.7
 
 - New **3D Bay** icon in the menu opens Island Bay in 3D, with the same announcer and sounds. **2D game** brings you back.
+
+## Version 3.6
+
+- **New announcer voice:** the recorded big-game announcer now uses the
+  "Hype Storyteller" voice Naga picked — passionate sports-commentary energy
+  for cheers, bites, facts and read-aloud. Same 964 phrases, same settings;
+  nothing else changes. The recordings are stored as base64 text in
+  `src/assets/voice/announcer.b64.0`–`.2` so they can be updated through
+  text-only tooling with size limits; the old `announcer.bin` is no longer
+  used.
 
 ## Version 3.5
 
