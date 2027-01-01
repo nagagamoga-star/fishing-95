@@ -21,8 +21,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const RIGS: [keyof Rig, string, Record<string, { name: string; level?: number }>][] = [
   ['tech', 'Technique', TECH], ['size', 'Lure size', SIZES], ['rod', 'Rod', RODS], ['reel', 'Reel', REELS], ['line', 'Line', LINES], ['leader', 'Leader', LEADERS], ['hook', 'Hook', HOOKS]];
 
-export function startApp(root: HTMLElement, game: Game): void {
-  const sound = new Sound(), helper = new Helper(), announcer = new Announcer(() => sound.voice(), (on) => sound.duck(on)); helper.recorder = announcer; let warmed = false;
+/** What the shell needs from whatever draws the water. */
+export interface Scene { say(text: string, secs?: number): void; effect(type: string): void; startLeap(): number; showCard(c: HTMLCanvasElement, name: string): void; frame(real: number): void }
+export interface Parts { scene?: (host: HTMLElement, game: () => Game, still: () => boolean) => Scene; write?: typeof writeSave; /** the last icon on the menu: a way to another page */ link?: { icon: string; name: string; href: string }; /** where the recordings are, if they are not inside the page */ voice?: string }
+
+export function startApp(root: HTMLElement, game: Game, parts: Parts = {}): void {
+  const sound = new Sound(), helper = new Helper(), announcer = new Announcer(() => sound.voice(), (on) => sound.duck(on), parts.voice); helper.recorder = announcer; let warmed = false;
   const wake = () => { sound.unlock(); helper.unlock(); if (!warmed && sound.voice() && !announcer.waiting) { warmed = true; announcer.warm([...CALLS.bite, ...CALLS.biteRare]); } };
   /* facts come round like the cheers: all of them before any repeat */
   const decks = new Map<string, Deck>(), fact = (book: Record<string, readonly string[]>, key: string) => { let d = decks.get(key); if (!d) { if (!book[key]) return ''; decks.set(key, d = new Deck(book[key]!)); } return d.next(); };
@@ -31,7 +35,7 @@ export function startApp(root: HTMLElement, game: Game): void {
   let idle = 0, hinted = false, greeted = false, cuedBite: unknown = null, wasPhase = '';
   let open: AppId = 'fish', knotStart = 0, lastPhase = '', lastSave = 0, lastHud = 0;
   root.innerHTML = `
-<nav class="icons">${(Object.keys(APPS) as AppId[]).map((k) => `<button class="icon" data-app="${k}"><span>${APPS[k][0]}</span>${APPS[k][1]}</button>`).join('')}</nav>
+<nav class="icons">${(Object.keys(APPS) as AppId[]).map((k) => `<button class="icon" data-app="${k}"><span>${APPS[k][0]}</span>${APPS[k][1]}</button>`).join('')}${parts.link ? `<a class="icon" id="otherPage" href="${parts.link.href}"><span>${parts.link.icon}</span>${parts.link.name}</a>` : ''}</nav>
 <main class="window" id="fishWin">
   <div class="titlebar"><span id="title"></span></div>
   <div class="hudline" id="env"></div>
@@ -56,14 +60,14 @@ export function startApp(root: HTMLElement, game: Game): void {
 
   const reducedQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const still = () => !game.save.settings.motion || !!reducedQuery?.matches;
-  const scene = new PondScene($('stage'), () => game, still);
+  const scene: Scene = parts.scene ? parts.scene($('stage'), () => game, still) : new PondScene($('stage'), () => game, still);
 
   const fillRigs = () => RIGS.forEach(([key, , table]) => {
     const el = root.querySelector<HTMLSelectElement>(`[data-rig="${key}"]`)!;
     el.innerHTML = Object.entries(table).map(([k, v]) => `<option value="${k}" ${(v.level ?? 1) > game.level ? 'disabled' : ''}>${v.name}${(v.level ?? 1) > game.level ? ` (level ${v.level})` : ''}</option>`).join('');
     el.value = game.save.rig[key] as string;
   });
-  const save = () => { game.save.lastSeen = Date.now(); writeSave(game.save); };
+  const save = () => { game.save.lastSeen = Date.now(); (parts.write ?? writeSave)(game.save); };
   /* captions: the message box while fishing, a strip under any other window */
   helper.caption = (text) => { if (open === 'fish') $('status').textContent = text; else { $('appCaption').hidden = false; $('appCaption').textContent = text; } };
   /* pictures are painted a few at a time so the window opens at once */

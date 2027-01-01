@@ -11,7 +11,7 @@ async function boot(): Promise<void> {
   const game = new Game(save, now >>> 0);
   const earned = game.offline(now);
   save.lastSeen = now; writeSave(save);
-  startApp(document.getElementById('app')!, game);
+  startApp(document.getElementById('app')!, game, { link: { icon: '🏝️', name: '3D Bay', href: '3d/' } });
   if (earned) document.getElementById('status')!.textContent = `Welcome back. Your auto fishers earned ${earned} coins.`;
   if (location.hash === '#debug') (window as unknown as { game: Game }).game = game;
 }

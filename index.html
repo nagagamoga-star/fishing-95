@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fishing 95 V3.5</title>
+<title>Fishing 95 V3.6</title>
 <link rel="icon" href="data:,">
   <style>
 /* Design tokens: see docs/DESIGN.md */
@@ -30,7 +30,9 @@ button.wide { width:100%; }
 @keyframes hit { from { background:#ffe04a; } to { background:var(--face); } }
 .hold { user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
 .icons { display:flex; gap:2px; justify-content:space-between; max-width:760px; margin:0 auto 6px; }
-.icon { background:none; border:0; outline:0; color:#fff; text-shadow:1px 1px 1px #000; font-size:11px; padding:2px; flex:1; min-width:0; }
+.icon { background:none; border:0; outline:0; color:#fff; text-shadow:1px 1px 1px #000; font-size:11px; padding:2px; flex:1 1 auto; min-width:0; white-space:nowrap; }
+@media (max-width:349px) { .icon { flex:1; white-space:normal; } }
+a.icon { text-decoration:none; text-align:center; font-family:inherit; line-height:normal; box-sizing:border-box; }
 .icon span { display:block; font-size:24px; }
 #fishWin, .app { max-width:760px; margin:0 auto; }
 .hudline { display:flex; flex-wrap:wrap; gap:2px 10px; padding:4px 8px; font-size:12px; }
@@ -79,7 +81,7 @@ select { font:inherit; min-height:36px; max-width:100%; }
 .taskbar { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--face); border-top:2px solid var(--light); padding:4px 6px; display:flex; gap:6px; align-items:center; }
 .taskbar button { min-height:36px; }
 .tray { margin-left:auto; border:1px solid; border-color:#808080 #fff #fff #808080; padding:6px 10px; white-space:nowrap; }
-@media (min-width:900px) { .icons { position:fixed; left:12px; top:12px; flex-direction:column; width:76px; justify-content:flex-start; gap:10px; } .prep { grid-template-columns:repeat(4,1fr); } #stage { height:400px; } }
+@media (min-width:900px) { .icon { flex:none; white-space:normal; } .icons { position:fixed; left:12px; top:12px; flex-direction:column; width:76px; justify-content:flex-start; gap:10px; } .prep { grid-template-columns:repeat(4,1fr); } #stage { height:400px; } }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -2679,25 +2681,35 @@ var arriving = () => typeof document !== "undefined" && document.readyState === 
 var Announcer = class {
 	out;
 	duck;
+	url;
 	/** True while the recordings are still downloading. */
 	get waiting() {
-		return !this.broken && arriving();
+		return !this.broken && !this.bytes && (this.url ? true : arriving());
 	}
 	bytes = null;
 	kept = /* @__PURE__ */ new Map();
 	broken = false;
-	constructor(out, duck = () => {}) {
+	constructor(out, duck = () => {}, url = "") {
 		this.out = out;
 		this.duck = duck;
+		this.url = url;
+		if (url) fetch(url).then((r) => {
+			if (!r.ok) throw new Error(String(r.status));
+			return r.arrayBuffer();
+		}).then((b) => {
+			this.bytes = new Uint8Array(b);
+		}).catch(() => {
+			this.broken = true;
+		});
 	}
 	/** True if this phrase can be said entirely from recordings. */
 	can(text) {
-		return !this.broken && !arriving() && !!this.out() && this.unpack() && !!plan(text, (k) => at$1.has(k))?.length;
+		return !this.broken && !this.waiting && !!this.out() && this.unpack() && !!plan(text, (k) => at$1.has(k))?.length;
 	}
 	/** Unpack the words that must never be late. */
 	warm(texts) {
 		const o = this.out();
-		if (o && !arriving() && this.unpack()) for (const t of texts) for (const k of plan(t, (x) => at$1.has(x)) ?? []) this.load(o.ctx, k).catch(() => {});
+		if (o && !this.waiting && this.unpack()) for (const t of texts) for (const k of plan(t, (x) => at$1.has(x)) ?? []) this.load(o.ctx, k).catch(() => {});
 	}
 	unpack() {
 		if (this.bytes) return true;
@@ -9502,6 +9514,10 @@ var PondScene = class {
 		g.fillStyle = "#fff";
 		lines.forEach((l, i) => g.fillText(l, W / 2, y + 14 + i * 17));
 	}
+	/** Keeps the catch card moving when another scene is on show. */
+	tickCard(dt) {
+		if (this.card) this.drawCard(dt);
+	}
 	/** Catch card portrait: the fish, still wet. */
 	drawCard(dt) {
 		const k = this.card;
@@ -9660,8 +9676,8 @@ var RIGS = [
 		HOOKS
 	]
 ];
-function startApp(root, game) {
-	const sound = new Sound(), helper = new Helper(), announcer = new Announcer(() => sound.voice(), (on) => sound.duck(on));
+function startApp(root, game, parts = {}) {
+	const sound = new Sound(), helper = new Helper(), announcer = new Announcer(() => sound.voice(), (on) => sound.duck(on), parts.voice);
 	helper.recorder = announcer;
 	let warmed = false;
 	const wake = () => {
@@ -9690,7 +9706,7 @@ function startApp(root, game) {
 	let idle = 0, hinted = false, greeted = false, cuedBite = null, wasPhase = "";
 	let open = "fish", knotStart = 0, lastPhase = "", lastSave = 0, lastHud = 0;
 	root.innerHTML = `
-<nav class="icons">${Object.keys(APPS).map((k) => `<button class="icon" data-app="${k}"><span>${APPS[k][0]}</span>${APPS[k][1]}</button>`).join("")}</nav>
+<nav class="icons">${Object.keys(APPS).map((k) => `<button class="icon" data-app="${k}"><span>${APPS[k][0]}</span>${APPS[k][1]}</button>`).join("")}${parts.link ? `<a class="icon" id="otherPage" href="${parts.link.href}"><span>${parts.link.icon}</span>${parts.link.name}</a>` : ""}</nav>
 <main class="window" id="fishWin">
   <div class="titlebar"><span id="title"></span></div>
   <div class="hudline" id="env"></div>
@@ -9714,7 +9730,7 @@ function startApp(root, game) {
 <footer class="taskbar"><button id="start"><b>🪟 Start</b></button><button id="task" class="pressed">🎣 Fishing</button><span class="tray"><span id="coins"></span> · <span id="clock"></span></span></footer>`;
 	const reducedQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 	const still = () => !game.save.settings.motion || !!reducedQuery?.matches;
-	const scene = new PondScene($("stage"), () => game, still);
+	const scene = parts.scene ? parts.scene($("stage"), () => game, still) : new PondScene($("stage"), () => game, still);
 	const fillRigs = () => RIGS.forEach(([key, , table]) => {
 		const el = root.querySelector(`[data-rig="${key}"]`);
 		el.innerHTML = Object.entries(table).map(([k, v]) => `<option value="${k}" ${(v.level ?? 1) > game.level ? "disabled" : ""}>${v.name}${(v.level ?? 1) > game.level ? ` (level ${v.level})` : ""}</option>`).join("");
@@ -9722,7 +9738,7 @@ function startApp(root, game) {
 	});
 	const save = () => {
 		game.save.lastSeen = Date.now();
-		writeSave(game.save);
+		(parts.write ?? writeSave)(game.save);
 	};
 	helper.caption = (text) => {
 		if (open === "fish") $("status").textContent = text;
@@ -10286,7 +10302,11 @@ async function boot() {
 	const earned = game.offline(now);
 	save.lastSeen = now;
 	writeSave(save);
-	startApp(document.getElementById("app"), game);
+	startApp(document.getElementById("app"), game, { link: {
+		icon: "🏝️",
+		name: "3D Bay",
+		href: "3d/"
+	} });
 	if (earned) document.getElementById("status").textContent = `Welcome back. Your auto fishers earned ${earned} coins.`;
 	if (location.hash === "#debug") window.game = game;
 }

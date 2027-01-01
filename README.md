@@ -23,6 +23,10 @@ stops if the two do not match.
 
 Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
+## Version 3.6
+
+- New **3D Bay** icon in the menu opens Island Bay in 3D, with the same announcer and sounds. **2D game** brings you back.
+
 ## Version 3.5
 
 - The helper voice is now a recorded announcer, so it sounds the same on every phone instead of using the phone's own robotic voice. 964 short clips are packed inside `index.html`; nothing is fetched from anywhere else.
@@ -106,3 +110,7 @@ Pushing to `main` tests and deploys. See `docs/` for the design and decisions.
 
 - **v2.0 line:** more effects and a 3D version (the 3.x realistic scene
   came first).
+
+## 3D Island Bay
+
+Island Bay drawn in real 3D with Three.js, on the same rules as the main game. It is its own page (`/3d/`), opened with the **3D Bay** icon, so the main `index.html` stays a single file and carries no 3D code. Still a test: it keeps its own save (`fishing95-bay-3d-test`) and never touches your main progress. Code: `src/bay.html`, `src/bay.ts`, `src/render3d/`. `npm run build` writes it to `dist/3d/`.

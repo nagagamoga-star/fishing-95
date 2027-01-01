@@ -10,14 +10,17 @@ const arriving = () => typeof document !== 'undefined' && document.readyState ==
 
 export class Announcer {
   /** True while the recordings are still downloading. */
-  get waiting(): boolean { return !this.broken && arriving(); }
+  get waiting(): boolean { return !this.broken && !this.bytes && (this.url ? true : arriving()); }
   private bytes: Uint8Array | null = null; private readonly kept = new Map<string, Promise<AudioBuffer>>(); private broken = false;
-  constructor(private readonly out: () => Out | null, private readonly duck: (on: boolean) => void = () => {}) {}
+  constructor(private readonly out: () => Out | null, private readonly duck: (on: boolean) => void = () => {}, private readonly url = '') {
+    /* the 3D page keeps the recordings in a file beside it */
+    if (url) void fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => { this.bytes = new Uint8Array(b); }).catch(() => { this.broken = true; });
+  }
 
   /** True if this phrase can be said entirely from recordings. */
-  can(text: string): boolean { return !this.broken && !arriving() && !!this.out() && this.unpack() && !!plan(text, (k) => at.has(k))?.length; }
+  can(text: string): boolean { return !this.broken && !this.waiting && !!this.out() && this.unpack() && !!plan(text, (k) => at.has(k))?.length; }
   /** Unpack the words that must never be late. */
-  warm(texts: readonly string[]): void { const o = this.out(); if (o && !arriving() && this.unpack()) for (const t of texts) for (const k of plan(t, (x) => at.has(x)) ?? []) void this.load(o.ctx, k).catch(() => {}); }
+  warm(texts: readonly string[]): void { const o = this.out(); if (o && !this.waiting && this.unpack()) for (const t of texts) for (const k of plan(t, (x) => at.has(x)) ?? []) void this.load(o.ctx, k).catch(() => {}); }
 
   private unpack(): boolean {
     if (this.bytes) return true; const s = atob(pack()); if (!s) { this.broken = true; return false; }
