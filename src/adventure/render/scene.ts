@@ -15,6 +15,7 @@ import { LANDMARKS, WORLD, depthAt, ground, waterY } from '../sim/terrain';
 import { clamp, fbm } from '../sim/math';
 import { lightingFor } from './lighting';
 import { QUALITY, defaultQuality, parseQuality, type Quality, type QualityName } from './quality';
+import { fisherPoseFor, type FisherPose } from './fisherPose';
 
 const asset = (p: string) => `./assets/${p}`;
 
@@ -211,6 +212,9 @@ export class EstuaryScene {
   private lastSpoke = 0;
   private rightHand: THREE.Object3D | null = null;
   private leftHand: THREE.Object3D | null = null;
+  private fisherBones = new Map<string, THREE.Object3D>();
+  private rodParts = new Map<string, THREE.Object3D>();
+  private fisherPose: FisherPose | null = null;
   private kayak: THREE.Group | null = null;
   private paddle: THREE.Group | null = null;
   private paddleHome: { parent: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion }[] = [];
@@ -474,6 +478,7 @@ export class EstuaryScene {
           g.scene.traverse((o) => {
             if (o.name === 'handR' || o.name === 'hand.R') this.rightHand = o;
             if (o.name === 'handL' || o.name === 'hand.L') this.leftHand = o;
+            if (o.name) this.fisherBones.set(o.name, o);
           });
           this.play('idle', false);
           this.mixer.update(0);
@@ -535,6 +540,7 @@ export class EstuaryScene {
     if (!this.leftHand && this.fisher) {
       this.leftHand = this.fisher.getObjectByName('handL') ?? this.fisher.getObjectByName('hand.L') ?? null;
     }
+    this.rod.traverse((o) => { if (o.name) this.rodParts.set(o.name, o); });
     // Parent to the scene and follow the right hand, so the blank can rise
     // independently of the hand bone's local axes.
     this.scene.add(this.rod);
@@ -998,21 +1004,39 @@ export class EstuaryScene {
     if (!this.rod) return;
     this.rod.visible = g.mode === 'foot';
     if (!this.rod.visible) return;
-    const bend = g.phase === 'fight' ? .16 : g.phase === 'charging' ? .42 : g.phase === 'flying' ? .28 : (g.phase === 'present' && g.reel) ? .2 : g.time < this.twitchUntil ? .10 : 0;
+    const pitch = this.fisherPose?.rodPitch ?? 0.58;
+    // Spin the reel handle/knob with the winding hand; rest them otherwise.
+    const handle = this.rodParts.get('handle');
+    const knob = this.rodParts.get('knob');
+    const spool = this.rodParts.get('spool');
+    const reelAngle = this.fisherPose?.reelAngle;
+    if (handle && knob) {
+      if (reelAngle === null || reelAngle === undefined) {
+        handle.position.set(0.12, 0.3, 0);
+        knob.position.set(0.155, 0.3, 0);
+      } else {
+        const y = 0.3 + Math.sin(reelAngle) * 0.045;
+        const z = Math.cos(reelAngle) * 0.045;
+        handle.position.set(0.12, y, z);
+        knob.position.set(0.155, y, z);
+      }
+    }
+    if (spool) spool.rotation.x = reelAngle ?? 0;
     if (this.rightHand) {
       const hand = new THREE.Vector3();
       this.rightHand.getWorldPosition(hand);
       this.rod.position.copy(hand);
       // Blank is local +Y. Yaw with the fisher, then pitch the tip up past the shoulder.
       this.rod.rotation.set(0, g.yaw, 0);
-      // Positive pitch sends the blank forward of the fisher, tip above the grip.
-      this.rod.rotateX(0.58 + bend);
+      // Positive pitch sends the blank forward of the fisher; the cast load
+      // uses a negative pitch so the tip rises back behind the shoulder.
+      this.rod.rotateX(pitch);
       this.rod.rotateZ(-0.12);
       this.rod.translateY(-0.16);
       this.rod.scale.setScalar(1.05);
     } else {
       this.rod.position.set(g.x + Math.sin(g.yaw) * .22 + Math.cos(g.yaw) * .28, gy + 0.78, g.z + Math.cos(g.yaw) * .22 - Math.sin(g.yaw) * .28);
-      this.rod.rotation.set(-0.55 - bend, g.yaw + .18, .08);
+      this.rod.rotation.set(pitch - 1.13, g.yaw + .18, .08);
       this.rod.scale.setScalar(1.45);
     }
   }
@@ -1043,7 +1067,8 @@ export class EstuaryScene {
     const next = this.actions.get(name) ?? this.actions.get('idle');
     if (!next) return;
     if (this.currentClip === name && next.isRunning()) return;
-    for (const a of this.actions.values()) if (a !== next) a.fadeOut(fade ? .18 : 0);
+    const fadeSeconds = name === 'cast' || name === 'reel' ? .08 : .18;
+    for (const a of this.actions.values()) if (a !== next) a.fadeOut(fade ? fadeSeconds : 0);
     if (name === 'kayak_enter' || name === 'twitch' || name === 'talk') {
       next.setLoop(THREE.LoopOnce, 1);
       next.clampWhenFinished = true;
@@ -1052,9 +1077,24 @@ export class EstuaryScene {
       next.clampWhenFinished = false;
     }
     next.reset();
-    if (fade) next.fadeIn(.18).play();
+    next.paused = false;
+    next.setEffectiveTimeScale(1);
+    if (fade) next.fadeIn(fadeSeconds).play();
     else next.setEffectiveWeight(1).play();
     this.currentClip = name;
+  }
+
+  private applyFisherPose(): void {
+    if (!this.fisherPose) return;
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    for (const [name, offset] of Object.entries(this.fisherPose.offsets)) {
+      const bone = this.fisherBones.get(name);
+      if (!bone || !offset) continue;
+      e.set(offset[0], offset[1], offset[2]);
+      q.setFromEuler(e);
+      bone.quaternion.multiply(q);
+    }
   }
 
   private fishModel(name: string): THREE.Object3D {
@@ -1258,8 +1298,30 @@ export class EstuaryScene {
     else if (g.phase === 'fight' || (g.phase === 'present' && g.reel)) this.play('reel');
     else if (this.moving && (g.phase === 'roam' || g.phase === 'present')) this.play('walk');
     else this.play('idle');
+    this.fisherPose = fisherPoseFor({
+      phase: g.phase,
+      reel: g.reel,
+      time: g.time,
+      chargeT: g.chargeT,
+      flyT: g.flyT,
+      castDuration: this.actions.get('cast')?.getClip().duration ?? 1,
+      twitching: g.time < this.twitchUntil,
+    });
+    const castAction = this.actions.get('cast');
+    if (castAction && this.currentClip === 'cast' && this.fisherPose.castClipTime !== null) {
+      // Scrub the authored throw instead of looping through release/idle
+      // while the player is still holding Cast.
+      castAction.paused = true;
+      castAction.time = this.fisherPose.castClipTime;
+    }
+    const reelAction = this.actions.get('reel');
+    if (reelAction && this.currentClip === 'reel') {
+      reelAction.paused = false;
+      reelAction.setEffectiveTimeScale(this.fisherPose.reelTimeScale);
+    }
     this.feedback.stepAll(dt);
     this.mixer?.update(dt);
+    this.applyFisherPose();
     this.maraMixer?.update(dt);
     if (this.fisher) this.fisher.updateMatrixWorld(true);
     this.poseRod(g, gy);

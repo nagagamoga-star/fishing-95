@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Feedback } from '../src/adventure/sim/feedback';
 import { lightingFor } from '../src/adventure/render/lighting';
 import { defaultQuality, parseQuality, QUALITY } from '../src/adventure/render/quality';
+import { fisherPoseFor } from '../src/adventure/render/fisherPose';
 
 describe('quality presets', () => {
   it('defaults phones to low and desktops to high', () => {
@@ -52,5 +53,48 @@ describe('footprints and ripples', () => {
     f.splash(0, 10, 1);
     f.stepAll(4);
     expect(f.ripples.length).toBe(0);
+  });
+});
+
+
+describe('fisher cast and reel poses', () => {
+  const base = { reel: false, time: 0, chargeT: 0, flyT: 0, castDuration: 1, twitching: false };
+
+  it('holds the loaded cast pose instead of looping back to idle', () => {
+    const early = fisherPoseFor({ ...base, phase: 'charging', chargeT: 0.05 });
+    const loaded = fisherPoseFor({ ...base, phase: 'charging', chargeT: 0.6 });
+    const held = fisherPoseFor({ ...base, phase: 'charging', chargeT: 3 });
+    expect(early.castClipTime).toBeGreaterThan(0.04);
+    expect(loaded.castClipTime).toBeCloseTo(0.17, 5);
+    expect(held.castClipTime).toBeCloseTo(0.17, 5);
+    expect(loaded.rodPitch).toBeLessThan(0.1);
+    expect(Math.abs(loaded.offsets['upper.R']![0])).toBeGreaterThan(0.1);
+    expect(Math.abs(loaded.offsets.spine![1])).toBeGreaterThan(0.05);
+  });
+
+  it('scrubs the release only after the cast is let go', () => {
+    const start = fisherPoseFor({ ...base, phase: 'flying', flyT: 0 });
+    const end = fisherPoseFor({ ...base, phase: 'flying', flyT: 0.55 });
+    expect(start.castClipTime).toBeCloseTo(0.17, 5);
+    expect(end.castClipTime).toBeCloseTo(0.68, 5);
+    expect(end.rodPitch).toBeGreaterThan(1);
+  });
+
+  it('makes reeling a braced, circular winding motion', () => {
+    const poses = [0, 0.12, 0.24, 0.36].map((time) => fisherPoseFor({ ...base, phase: 'present', reel: true, time }));
+    expect(poses[0]!.reelTimeScale).toBeGreaterThan(1.5);
+    expect(poses[0]!.offsets['upper.R']![0]).toBeLessThan(-0.2);
+    expect(Math.abs(poses[0]!.offsets.spine![1])).toBeGreaterThan(0.05);
+    const forearm = poses.map((p) => p.offsets['fore.L']![0]);
+    expect(Math.max(...forearm) - Math.min(...forearm)).toBeGreaterThan(0.35);
+    expect(new Set(poses.map((p) => p.reelAngle?.toFixed(2))).size).toBe(poses.length);
+  });
+
+  it('leaves idle unoffset', () => {
+    const idle = fisherPoseFor({ ...base, phase: 'roam' });
+    expect(idle.castClipTime).toBeNull();
+    expect(idle.reelAngle).toBeNull();
+    expect(idle.offsets).toEqual({});
+    expect(idle.rodPitch).toBeCloseTo(0.58, 5);
   });
 });
