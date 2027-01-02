@@ -14,7 +14,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: git diff --exit-code index.html
-      - run: mkdir site && cp index.html site/ && cp -r dist/3d site/3d
+      - run: mkdir site && cp index.html site/ && cp -r dist/3d site/3d && cp -r dist/adventure site/adventure
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
   deploy:

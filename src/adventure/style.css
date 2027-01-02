@@ -1,0 +1,49 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1814; font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #f4efe4; }
+#app, #view { position: absolute; inset: 0; }
+#estuary { display: block; width: 100%; height: 100%; touch-action: none; }
+#hud { position: absolute; inset: 0; pointer-events: none; }
+#hud button, #hud input, #hud select, #hud .stick, #hud .look, #hud .catch, #hud .q { pointer-events: auto; }
+.glass { background: rgba(16, 28, 24, .42); backdrop-filter: blur(10px); border: 1px solid rgba(244, 239, 228, .18); border-radius: 14px; }
+.top { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 10px; font-size: 13px; }
+.meters { display: flex; gap: 10px; opacity: .9; }
+.q { font-size: 12px; }
+.msg { position: absolute; top: 62px; left: 12px; right: 12px; font-size: 14px; text-shadow: 0 1px 4px #000; }
+.quest { position: absolute; top: 86px; left: 12px; max-width: 26rem; background: rgba(16, 28, 24, .5); backdrop-filter: blur(8px); padding: 8px 10px; border-radius: 12px; font-size: 13px; border: 1px solid rgba(244,239,228,.14); }
+.fight { position: absolute; left: 12px; right: 12px; bottom: 168px; background: rgba(16, 28, 24, .55); padding: 8px 10px; border-radius: 12px; }
+.fight label { display: block; margin: 4px 0; }
+.fight i { display: inline-block; height: 10px; width: 40%; background: #d8efe8; border-radius: 6px; }
+.fight input { width: 60%; }
+.catch { position: absolute; left: 16px; right: 16px; bottom: 168px; top: auto; background: rgba(20, 36, 30, .72); padding: 12px; border-radius: 14px; text-align: center; font-size: 16px; }
+.stick { position: absolute; left: 16px; bottom: 22px; width: 112px; height: 112px; border-radius: 50%; background: rgba(16, 28, 24, .45); border: 2px solid #f4efe455; }
+.stick b { position: absolute; left: 36px; top: 36px; width: 40px; height: 40px; border-radius: 50%; background: #f4efe4cc; }
+.look { position: absolute; right: 0; top: 110px; bottom: 170px; width: 42%; }
+.btns { position: absolute; right: 10px; bottom: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.btns button, .fight button { min-width: 78px; min-height: 46px; border: 1px solid rgba(244,239,228,.32); border-radius: 14px; background: linear-gradient(180deg, rgba(36, 52, 46, .62), rgba(14, 24, 22, .58)); color: #f4efe4; font-weight: 700; font-size: 13px; box-shadow: 0 6px 16px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.12); backdrop-filter: blur(12px); }
+.btns button i, .btns button .ico { display: block; width: 16px; height: 16px; margin: 0 auto 2px; border-radius: 3px; background: #e7c98a; opacity: .95; }
+.btns button .ico.cast { clip-path: polygon(50% 0, 100% 70%, 70% 70%, 70% 100%, 30% 100%, 30% 70%, 0 70%); }
+.btns button .ico.reel { border-radius: 50%; box-shadow: inset 0 0 0 3px rgba(18,32,28,.55); }
+.btns button .ico.twitch { clip-path: polygon(0 40%, 60% 40%, 60% 10%, 100% 50%, 60% 90%, 60% 60%, 0 60%); }
+.btns button .ico.kayak { clip-path: polygon(0 55%, 20% 35%, 80% 35%, 100% 55%, 80% 75%, 20% 75%); border-radius: 0; }
+.btns button .ico.talk { clip-path: polygon(10% 15%, 90% 15%, 90% 65%, 55% 65%, 40% 90%, 40% 65%, 10% 65%); border-radius: 0; }
+.btns button .ico.under { clip-path: polygon(50% 0, 100% 45%, 80% 45%, 80% 100%, 20% 100%, 20% 45%, 0 45%); border-radius: 0; }
+.btns button:active, .fight button:active, .btns button.on { transform: translateY(1px); background: rgba(214, 168, 74, .82); color: #1a1408; }
+.prompt { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); font-size: 13px; text-shadow: 0 1px 4px #000; }
+.compass { position: absolute; left: 16px; bottom: 146px; width: 54px; height: 54px; border-radius: 50%; border: 1px solid rgba(244,239,228,.35); background: rgba(16,28,24,.4); font-size: 10px; text-align: center; }
+.compass b { display: block; width: 2px; height: 18px; margin: 8px auto 0; background: #e7c98a; transform-origin: 50% 100%; }
+.compass span { opacity: .8; }
+.power { position: absolute; left: 50%; bottom: 150px; width: 160px; height: 12px; margin-left: -80px; background: #14241f; border-radius: 8px; overflow: hidden; }
+.power i { display: block; height: 100%; background: #2ecc40; }
+.help { position: absolute; left: 140px; right: 220px; bottom: 8px; margin: 0; font-size: 11px; opacity: .75; }
+.btns button.on { outline: 2px solid #fff6d8; filter: brightness(1.08); }
+@media (max-width: 700px) {
+  .help { display: none; }
+  .top { flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; font-size: 12px; }
+  .msg { top: 118px; font-size: 13px; }
+  .quest { max-width: 92%; top: 142px; }
+  .btns { bottom: 12px; }
+  .btns button { min-width: 76px; min-height: 44px; }
+  .compass { bottom: 132px; left: 18px; }
+  .prompt { bottom: 168px; }
+}
