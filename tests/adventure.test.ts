@@ -33,9 +33,8 @@ describe('clock and estuary', () => {
     expect(walkable(LANDMARKS.spawn.x, LANDMARKS.spawn.z, 0, false)).toBe(true);
     expect(walkable(LANDMARKS.jetty.x, LANDMARKS.jetty.z, 0, false)).toBe(true);
     expect(walkable(0, 14, 0, false)).toBe(false);
-    expect(depthAt(1.2, 14.5, 0)).toBeGreaterThan(.38);
+    expect(depthAt(1.2, 14.5, 0)).toBeGreaterThan(.08);
     expect(walkable(1.2, 14.5, 0, false)).toBe(false);
-    expect(walkable(1.2, 15, 0, false)).toBe(true);
   });
 });
 

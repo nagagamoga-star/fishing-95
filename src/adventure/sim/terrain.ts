@@ -24,7 +24,7 @@ export function ground(x: number, z: number): number {
   /* main channel */
   h -= Math.max(0, 1 - Math.abs(x) / 16) * 1.35;
   /* sand spit south: a longer sloping beach so the waterline is not a cliff */
-  const spitW = clamp((z - 12.0) / 5.2, 0, 1);
+  const spitW = clamp((z - 11.2) / 6.4, 0, 1);
   const spitBlend = spitW * spitW * (3 - 2 * spitW);
   if (spitBlend > 0) h = h * (1 - spitBlend) + Math.max(h, spit + n * .25) * spitBlend;
   if (z > 24) h = Math.max(h, 0.85 + n * .2);
@@ -64,8 +64,8 @@ export function walkable(x: number, z: number, tide: number, kayak: boolean): bo
     const launch = Math.hypot(x - LANDMARKS.kayak.x, z - LANDMARKS.kayak.z) < 8;
     return launch && d > -1.45;
   }
-  // Ankle-deep at the wet sand. Waist-deep wading is kayak water.
-  return d < .38;
+  // Stay on wet sand at the waterline. Waist-deep wading is kayak water.
+  return d < .08;
 }
 
 export function coverNear(x: number, z: number): number {
