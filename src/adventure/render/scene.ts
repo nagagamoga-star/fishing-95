@@ -24,15 +24,11 @@ varying vec3 vWorld; varying vec3 vN; varying float vFoam; varying float vCrest;
 void main() {
   vec3 p = position;
   float t = uTime;
-  float w1 = sin(p.x * .22 + p.z * .08 + t * 1.15) * .18;
-  float w2 = sin(p.z * .31 - p.x * .06 - t * 0.92) * .12;
-  float w3 = sin((p.x + p.z) * .74 + t * 1.7) * .07;
-  float w4 = sin(p.x * 1.35 - t * 2.4) * .028 * uChop;
-  float windChop = sin(p.x * 2.1 + p.z * 1.4 + t * 3.1) * .022 * uChop
-    + sin(p.z * 2.6 - p.x * 0.8 - t * 2.4) * .016 * uChop;
-  float currentRun = sin(p.x * 0.42 + p.z * 0.11 + t * (0.85 + uFlow)) * .055
-    + sin(p.x * 1.1 - p.z * 0.28 + t * 1.4) * .02;
-  float w = (w1 + w2 + w3 + w4) * uChop + windChop + currentRun;
+  float w1 = sin(p.x * .22 + p.z * .08 + t * 1.15) * .16;
+  float w2 = sin(p.z * .31 - p.x * .06 - t * 0.92) * .10;
+  float w3 = sin((p.x + p.z) * .74 + t * 1.7) * .05;
+  float w4 = sin(p.x * 1.35 - t * 2.4) * .018 * uChop;
+  float w = (w1 + w2 + w3 + w4) * uChop;
   p.y += w;
   vCrest = w;
   vFoam = smoothstep(.05, .14, w);
@@ -64,13 +60,9 @@ void main() {
   vec3 n3 = texture2D(uNrm, vWorld.xz * 0.55 + vec2(uTime * .06, uTime * .01)).xyz * 2.0 - 1.0;
   // Current lines: stretched ripples running with the tide.
   float current = sin(vWorld.x * 0.55 + vWorld.z * 0.18 + uTime * (0.7 + flow)) * 0.5 + 0.5;
-  float wind = texture2D(uNrm, vWorld.xz * 0.21 + vec2(uTime * 0.05, -uTime * 0.03)).r;
-  vec3 n = normalize(vN + vec3(n1.x, 0.0, n1.y) * 0.78 + vec3(n2.x, 0.0, n2.y) * 0.42 + vec3(n3.x, 0.0, n3.y) * 0.28);
-  n.x += (current - 0.5) * 0.34 + (wind - 0.5) * 0.26;
-  n.z += (wind - 0.5) * 0.20 + (current - 0.5) * 0.14;
+  vec3 n = normalize(vN + vec3(n1.x, 0.0, n1.y) * 0.46 + vec3(n2.x, 0.0, n2.y) * 0.24 + vec3(n3.x, 0.0, n3.y) * 0.12);
+  n.x += (current - 0.5) * 0.10;
   n = normalize(n);
-  // Light the ripples so the surface reads as moving water, not a flat sheet.
-  float rippleShade = 0.74 + 0.38 * max(dot(n, normalize(uSunDir)), 0.0);
   float rippleN = 0.0;
   for (int i = 0; i < 8; i++) {
     vec4 rp = uRipple[i];
@@ -82,13 +74,11 @@ void main() {
   n = normalize(n + vec3(rippleN * 0.35, 0.0, rippleN * 0.22));
   vec3 view = normalize(cameraPosition - vWorld);
   float ndv = max(dot(view, n), 0.0);
-  float fres = pow(1.0 - ndv, 4.2);
-  fres *= 0.18 + 0.14 * wind;
+  float fres = pow(1.0 - ndv, 2.4);
   vec2 guv = vec2((vWorld.x + 58.0) / 116.0, (vWorld.z + 46.0) / 88.0);
   float bed = texture2D(uGround, guv).r * 5.0 - 3.0;
   float depth = max(0.0, uTide - bed);
-  float clarity = mix(1.15, 0.38, uRain) * mix(1.0, 0.55, smoothstep(0.12, 1.9, depth));
-  clarity *= mix(0.78, 1.18, 0.5 + 0.5 * sin(uTime * 0.07 + uTide * 1.4 + vWorld.x * 0.03));
+  float clarity = mix(1.15, 0.55, uRain) * mix(1.0, 0.72, smoothstep(0.2, 1.6, depth));
   float deepMix = smoothstep(0.18, 2.4, depth);
   vec3 absorb = exp(-depth * vec3(0.22, 0.10, 0.16) / clarity);
   vec2 refrUv = vWorld.xz + n.xz * (0.34 + depth * 0.06);
@@ -101,51 +91,36 @@ void main() {
   // Sandy shallows, olive mid-water, then a darker channel. Depth has to read from the spit.
   vec3 mid = mix(uShallow, uDeep, 0.45);
   vec3 col = mix(uShallow, mid, smoothstep(0.08, 0.85, depth));
-  col = mix(col, uDeep, smoothstep(1.1, 2.8, depth));
+  col = mix(col, uDeep, smoothstep(0.9, 2.6, depth));
   col *= mix(vec3(1.0), absorb, 0.12 + deepMix * 0.22);
-  float seeBed = (1.0 - smoothstep(0.02, 1.85, depth)) * clarity;
-  col = mix(col, bedCol * (0.98 + caustic * 0.05), seeBed * 0.96);
+  float seeBed = (1.0 - smoothstep(0.04, 1.55, depth)) * clarity;
+  col = mix(col, bedCol * (0.98 + caustic * 0.05), seeBed * 0.92);
   col += vec3(0.10, 0.12, 0.05) * max(caustic, 0.0) * seeBed * uLight * 0.45;
-  col *= rippleShade;
-  col += vec3(0.05, 0.07, 0.04) * (wind - 0.45) * 0.55;
-  // Current streaks and wind grain keep the channel from reading as a flat sheet.
-  float streakBand = sin(vWorld.x * 0.9 + vWorld.z * 0.22 + uTime * (0.8 + flow)) * 0.5 + 0.5;
-  col += vec3(0.08, 0.10, 0.04) * (streakBand - 0.45) * (0.55 + deepMix * 0.25);
-  col = mix(col, col * vec3(0.82, 0.90, 0.78), wind * 0.18);
+  col += vec3(0.05, 0.06, 0.03) * (current - 0.5) * (0.4 + deepMix * 0.3);
   vec3 R = reflect(-view, n);
   vec3 skyRefl = mix(uHorizon, uSky, clamp(R.y * 0.85 + 0.1, 0.0, 1.0));
   vec3 refl = skyRefl;
   if (uHasEnv > 0.5) {
     vec3 hdr = texture2D(uEnv, envUv(R)).rgb;
     vec3 mapped = (hdr * 0.48) / (vec3(1.0) + hdr * 0.48);
-    refl = mix(skyRefl, mapped, 0.62);
+    refl = mix(skyRefl, mapped, 0.78);
   }
-  // Break the mirror: wind grain, current streaks, and a duller sky so dusk is not glass.
-  float streak = sin(vWorld.x * 1.8 + vWorld.z * 0.35 + uTime * (1.1 + flow)) * 0.5 + 0.5;
-  float chopGrain = texture2D(uNrm, vWorld.xz * 0.48 + vec2(uTime * 0.07, -uTime * 0.04)).g;
-  refl = mix(refl, skyRefl, 0.62 + wind * 0.18 + streak * 0.10 + chopGrain * 0.12);
-  refl *= 0.38 + wind * 0.14 + chopGrain * 0.10;
   vec3 warmSun = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.62, 0.28), uWarm);
-  refl = mix(refl, warmSun, pow(max(dot(R, normalize(uSunDir)), 0.0), 28.0) * (0.28 + uWarm * 0.35));
-  float reflAmt = fres * (uNight > 0.5 ? 0.12 : 0.24) * (1.0 - seeBed * 0.62);
+  refl = mix(refl, warmSun, pow(max(dot(R, normalize(uSunDir)), 0.0), 36.0) * (0.45 + uWarm * 0.4));
+  float reflAmt = fres * (uNight > 0.5 ? 0.34 : 0.62) * (1.0 - seeBed * 0.45);
   col = mix(col, refl, reflAmt);
   float spec = pow(max(dot(reflect(-normalize(uSunDir), n), view), 0.0), 140.0) * uLight * (1.0 - uRain * .6);
   col += warmSun * spec * (uNight > 0.5 ? 0.28 : 1.05);
-  col *= mix(1.0, 0.52, uNight);
-  float shore = smoothstep(1.35, 0.0, depth) * smoothstep(-0.28, 0.04, depth);
+  col *= mix(1.0, 0.34, uNight);
+  float shore = smoothstep(0.85, 0.0, depth) * smoothstep(-0.16, 0.05, depth);
   float foamNoise = texture2D(uNrm, vWorld.xz * 0.7 + vec2(uTime * 0.04, -uTime * 0.025)).r;
-  float broken = smoothstep(0.28, 0.68, foamNoise + vFoam * 0.4 + wind * 0.16);
-  float foam = max(vFoam * 0.7 * (1.0 - deepMix), shore * broken * 1.15);
+  float broken = smoothstep(0.38, 0.74, foamNoise + vFoam * 0.4);
+  float foam = max(vFoam * 0.28 * (1.0 - deepMix), shore * broken);
   foam = max(foam, abs(rippleN) * 0.55);
-  foam = max(foam, smoothstep(0.48, 0.84, wind) * (1.0 - deepMix) * 0.38);
-  foam = max(foam, shore * smoothstep(0.32, 0.70, foamNoise + streak * 0.25) * 0.85);
-  float mudEdge = shore * (0.72 + mudMix * 0.28);
-  col = mix(col, mud * vec3(0.46, 0.34, 0.18), mudEdge * 0.82);
-  col = mix(col, vec3(0.90, 0.91, 0.82), clamp(foam, 0.0, 0.95));
-  float alpha = mix(0.08, 0.90, smoothstep(0.02, 2.1, depth));
-  alpha = mix(alpha, 0.22, seeBed * 0.86);
-  alpha = mix(alpha, 0.96, foam * 0.55);
-  alpha = mix(alpha, 0.78, mudEdge * 0.35);
+  col = mix(col, vec3(0.88, 0.90, 0.82), clamp(foam, 0.0, 0.9));
+  float alpha = mix(0.10, 0.88, smoothstep(0.02, 1.9, depth));
+  alpha = mix(alpha, 0.28, seeBed * 0.78);
+  alpha = mix(alpha, 0.94, foam * 0.45);
   if (uUnder > .5) {
     float shimmer = 0.45 + 0.55 * max(dot(n, vec3(0.0, 1.0, 0.0)), 0.0);
     col = mix(vec3(0.04, 0.12, 0.10), vec3(0.22, 0.38, 0.28), shimmer);
@@ -464,7 +439,7 @@ export class EstuaryScene {
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
         uTime: { value: 0 }, uChop: { value: 1 }, uTide: { value: 0 }, uFlow: { value: 0 },
-        uDeep: { value: new THREE.Color(0x1a5550) }, uShallow: { value: new THREE.Color(0xc4c878) },
+        uDeep: { value: new THREE.Color(0x0c3a3c) }, uShallow: { value: new THREE.Color(0xb7c878) },
         uSunDir: { value: new THREE.Vector3(.3, .8, .4) }, uSky: { value: new THREE.Color(0x6f93b0) },
         uHorizon: { value: new THREE.Color(0xc4b496) },
         uLight: { value: 1 }, uRain: { value: 0 }, uUnder: { value: 0 }, uNight: { value: 0 }, uWarm: { value: 0 },
