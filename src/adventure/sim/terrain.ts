@@ -58,7 +58,12 @@ export function habitat(x: number, z: number, tide: number): Habitat {
 export function walkable(x: number, z: number, tide: number, kayak: boolean): boolean {
   if (x < WORLD.minX || x > WORLD.maxX || z < WORLD.minZ || z > WORLD.maxZ) return false;
   const d = depthAt(x, z, tide);
-  if (kayak) return d > .28;
+  if (kayak) {
+    // Open water, plus the launch beach around the beached kayak so a paddle can start from the spit.
+    if (d > .08) return true;
+    const launch = Math.hypot(x - LANDMARKS.kayak.x, z - LANDMARKS.kayak.z) < 8;
+    return launch && d > -1.45;
+  }
   return d < 1.15;
 }
 

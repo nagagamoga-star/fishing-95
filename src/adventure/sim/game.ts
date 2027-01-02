@@ -29,12 +29,14 @@ export class AdventureGame {
   drag = 2.4;
   reel = false;
   twitch = false;
+  twitchSeq = 0;
   under = false;
   skill = { casting: 1, lure: 1, fighting: 1 };
   journal: JournalEntry[] = [];
   quest: Quest = { id: 'jack', title: "Mara's jack", text: 'Talk to Mara on the jetty.', done: false };
   talked = false;
   foundDrain = false;
+  spoke = 0;
   message = 'Saltwake Estuary. Walk the spit. The kayak is on the sand.';
   noise = 0; noiseX = 0; noiseZ = 0;
   lastCatch: JournalEntry | null = null;
@@ -78,14 +80,17 @@ export class AdventureGame {
       if (depthAt(this.x, this.z, this.clock.tide) > .7) return this.say('Too deep to step out. Paddle to the sand.');
       this.mode = 'foot'; this.say('Back on the sand.'); return;
     }
-    if (Math.hypot(this.x - LANDMARKS.kayak.x, this.z - LANDMARKS.kayak.z) > 4 && depthAt(this.x, this.z, this.clock.tide) < .25)
+    const nearKayak = Math.hypot(this.x - LANDMARKS.kayak.x, this.z - LANDMARKS.kayak.z) <= 4.2;
+    if (!nearKayak && depthAt(this.x, this.z, this.clock.tide) < .25)
       return this.say('The kayak is pulled up on the spit.');
+    if (nearKayak) { this.x = LANDMARKS.kayak.x; this.z = LANDMARKS.kayak.z; }
     this.mode = 'kayak'; this.say('Paddle quietly. Jacks hear a hull.');
   }
 
   talk(): void {
     if (Math.hypot(this.x - LANDMARKS.mara.x, this.z - LANDMARKS.mara.z) > 4.5) return this.say('Mara is on the jetty.');
     this.talked = true;
+    this.spoke += 1;
     this.quest.text = this.foundDrain ? 'Land a mangrove jack near the drain.' : 'Look under the east roots. There is a drain the jacks use.';
     this.say('Mara: Bring me a jack from the drain. Look under the water — the roots hide the mouth.');
   }
@@ -110,7 +115,7 @@ export class AdventureGame {
     const spd = winding ? 3.4 : 0;
     this.lure.x += (dx / d) * spd * dt; this.lure.z += (dz / d) * spd * dt;
     this.lure.speed = spd;
-    if (this.twitch) { this.lure.action = 1; this.lure.depth = clamp(this.lure.depth + .08, .1, 1.2); }
+    if (this.twitch) { this.lure.action = 1; this.lure.depth = clamp(this.lure.depth + .08, .1, 1.2); this.twitchSeq += 1; }
     else this.lure.action = winding ? .7 : Math.max(.12, this.lure.action - dt * .5);
     this.twitch = false;
     if (d < 2.2) { this.lure = null; this.phase = 'roam'; this.say('Lure at your feet.'); }
@@ -160,6 +165,12 @@ export class AdventureGame {
     this.time += dt;
     if (!this.clockPaused) stepClock(this.clock, dt * .045);
     this.noise = Math.max(0, this.noise - dt * .4);
+    // Twitch must animate even before a lure is in the water. Retrieve still
+    // consumes the flag once the lure is working.
+    if (this.twitch && this.phase !== 'present') {
+      this.twitchSeq += 1;
+      this.twitch = false;
+    }
     if (this.phase === 'charging') { this.chargeT += dt; this.power = (1 - Math.cos(this.chargeT * 2.6)) / 2; }
     else if (this.phase === 'flying') { this.flyT += dt; if (this.flyT > .55) { this.phase = 'present'; } }
     else if (this.phase === 'present') this.retrieve(dt, this.reel);

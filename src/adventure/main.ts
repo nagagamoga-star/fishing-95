@@ -65,7 +65,7 @@ void scene.ready;
 
 let last = performance.now();
 function loop(now: number): void {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
   scene.moving = false;
   let strafe = stick.x, forward = -stick.z;
   if (keys.has('a') || keys.has('arrowleft')) strafe -= 1;

@@ -7,7 +7,7 @@
     "dev": "vite",
     "typecheck": "tsc",
     "test": "vitest run",
-    "build": "tsc && vite build && node scripts/single.mjs && npm run build:3d && npm run build:adventure",
+    "build": "tsc && vite build && node scripts/single.mjs && npm run build:3d && npm run build:adventure && node scripts/check-adventure-build.mjs",
     "preview": "vite preview --outDir ../dist",
     "e2e": "playwright test",
     "build:3d": "vite build --config vite.3d.config.ts && node -e \"require('fs').renameSync('dist/3d/bay.html','dist/3d/index.html')\"",

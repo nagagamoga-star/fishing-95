@@ -10,10 +10,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      - run: node -e "const fs=require('fs'); for (const p of ['package.json','src/adventure/public/assets/models/fisher.glb','src/adventure/public/assets/tex/sand_diff.webp']) { if (!fs.existsSync(p)) { console.error('Missing required file:', p); process.exit(1); } }"
       - run: npm ci
       - run: npm test
       - run: npm run build
       - run: git diff --exit-code index.html
+      - run: node scripts/check-adventure-build.mjs
       - run: mkdir site && cp index.html site/ && cp -r dist/3d site/3d && cp -r dist/adventure site/adventure
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }

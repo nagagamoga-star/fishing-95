@@ -5,7 +5,7 @@ import { AdventureGame } from '../src/adventure/sim/game';
 import { lineBroken, startFight, stepFight } from '../src/adventure/sim/line';
 import { makeRng } from '../src/adventure/sim/rng';
 import { KINDS } from '../src/adventure/sim/species';
-import { depthAt, ground, habitat, LANDMARKS } from '../src/adventure/sim/terrain';
+import { depthAt, ground, habitat, LANDMARKS, walkable } from '../src/adventure/sim/terrain';
 
 describe('clock and estuary', () => {
   it('moves from afternoon toward dusk and can rain', () => {
@@ -115,5 +115,22 @@ describe('adventure loop', () => {
     expect(g.debugCatchJack()).toBe(true);
     expect(g.journal[0]?.name).toBe('Mangrove Jack');
     expect(g.quest.done).toBe(true);
+  });
+  it('twitch registers before a lure is in the water', () => {
+    const g = new AdventureGame(8);
+    g.twitch = true;
+    g.step(1 / 30);
+    expect(g.twitchSeq).toBe(1);
+    expect(g.twitch).toBe(false);
+  });
+  it('the kayak can launch from the spit and paddle into the shallows', () => {
+    const g = new AdventureGame(5);
+    g.x = LANDMARKS.kayak.x; g.z = LANDMARKS.kayak.z;
+    g.toggleKayak();
+    expect(g.mode).toBe('kayak');
+    expect(walkable(LANDMARKS.kayak.x, LANDMARKS.kayak.z, g.clock.tide, true)).toBe(true);
+    const before = g.z;
+    g.move(0, -1, 0.4);
+    expect(g.z).toBeLessThan(before);
   });
 });

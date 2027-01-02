@@ -1,6 +1,7 @@
 /** Rich estuary view. Reads the game; never writes rules. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -23,11 +24,15 @@ varying vec3 vWorld; varying vec3 vN; varying float vFoam; varying float vCrest;
 void main() {
   vec3 p = position;
   float t = uTime;
-  float w1 = sin(p.x * .22 + p.z * .08 + t * 1.15) * .16;
-  float w2 = sin(p.z * .31 - p.x * .06 - t * 0.92) * .10;
-  float w3 = sin((p.x + p.z) * .74 + t * 1.7) * .05;
-  float w4 = sin(p.x * 1.35 - t * 2.4) * .018 * uChop;
-  float w = (w1 + w2 + w3 + w4) * uChop;
+  float w1 = sin(p.x * .22 + p.z * .08 + t * 1.15) * .18;
+  float w2 = sin(p.z * .31 - p.x * .06 - t * 0.92) * .12;
+  float w3 = sin((p.x + p.z) * .74 + t * 1.7) * .07;
+  float w4 = sin(p.x * 1.35 - t * 2.4) * .028 * uChop;
+  float windChop = sin(p.x * 2.1 + p.z * 1.4 + t * 3.1) * .022 * uChop
+    + sin(p.z * 2.6 - p.x * 0.8 - t * 2.4) * .016 * uChop;
+  float currentRun = sin(p.x * 0.42 + p.z * 0.11 + t * (0.85 + uFlow)) * .055
+    + sin(p.x * 1.1 - p.z * 0.28 + t * 1.4) * .02;
+  float w = (w1 + w2 + w3 + w4) * uChop + windChop + currentRun;
   p.y += w;
   vCrest = w;
   vFoam = smoothstep(.05, .14, w);
@@ -59,9 +64,13 @@ void main() {
   vec3 n3 = texture2D(uNrm, vWorld.xz * 0.55 + vec2(uTime * .06, uTime * .01)).xyz * 2.0 - 1.0;
   // Current lines: stretched ripples running with the tide.
   float current = sin(vWorld.x * 0.55 + vWorld.z * 0.18 + uTime * (0.7 + flow)) * 0.5 + 0.5;
-  vec3 n = normalize(vN + vec3(n1.x, 0.0, n1.y) * 0.46 + vec3(n2.x, 0.0, n2.y) * 0.24 + vec3(n3.x, 0.0, n3.y) * 0.12);
-  n.x += (current - 0.5) * 0.10;
+  float wind = texture2D(uNrm, vWorld.xz * 0.21 + vec2(uTime * 0.05, -uTime * 0.03)).r;
+  vec3 n = normalize(vN + vec3(n1.x, 0.0, n1.y) * 0.78 + vec3(n2.x, 0.0, n2.y) * 0.42 + vec3(n3.x, 0.0, n3.y) * 0.28);
+  n.x += (current - 0.5) * 0.34 + (wind - 0.5) * 0.26;
+  n.z += (wind - 0.5) * 0.20 + (current - 0.5) * 0.14;
   n = normalize(n);
+  // Light the ripples so the surface reads as moving water, not a flat sheet.
+  float rippleShade = 0.74 + 0.38 * max(dot(n, normalize(uSunDir)), 0.0);
   float rippleN = 0.0;
   for (int i = 0; i < 8; i++) {
     vec4 rp = uRipple[i];
@@ -73,11 +82,13 @@ void main() {
   n = normalize(n + vec3(rippleN * 0.35, 0.0, rippleN * 0.22));
   vec3 view = normalize(cameraPosition - vWorld);
   float ndv = max(dot(view, n), 0.0);
-  float fres = pow(1.0 - ndv, 2.4);
+  float fres = pow(1.0 - ndv, 4.2);
+  fres *= 0.18 + 0.14 * wind;
   vec2 guv = vec2((vWorld.x + 58.0) / 116.0, (vWorld.z + 46.0) / 88.0);
   float bed = texture2D(uGround, guv).r * 5.0 - 3.0;
   float depth = max(0.0, uTide - bed);
-  float clarity = mix(1.15, 0.55, uRain) * mix(1.0, 0.72, smoothstep(0.2, 1.6, depth));
+  float clarity = mix(1.15, 0.38, uRain) * mix(1.0, 0.55, smoothstep(0.12, 1.9, depth));
+  clarity *= mix(0.78, 1.18, 0.5 + 0.5 * sin(uTime * 0.07 + uTide * 1.4 + vWorld.x * 0.03));
   float deepMix = smoothstep(0.18, 2.4, depth);
   vec3 absorb = exp(-depth * vec3(0.22, 0.10, 0.16) / clarity);
   vec2 refrUv = vWorld.xz + n.xz * (0.34 + depth * 0.06);
@@ -90,36 +101,51 @@ void main() {
   // Sandy shallows, olive mid-water, then a darker channel. Depth has to read from the spit.
   vec3 mid = mix(uShallow, uDeep, 0.45);
   vec3 col = mix(uShallow, mid, smoothstep(0.08, 0.85, depth));
-  col = mix(col, uDeep, smoothstep(0.9, 2.6, depth));
+  col = mix(col, uDeep, smoothstep(1.1, 2.8, depth));
   col *= mix(vec3(1.0), absorb, 0.12 + deepMix * 0.22);
-  float seeBed = (1.0 - smoothstep(0.04, 1.55, depth)) * clarity;
-  col = mix(col, bedCol * (0.98 + caustic * 0.05), seeBed * 0.92);
+  float seeBed = (1.0 - smoothstep(0.02, 1.85, depth)) * clarity;
+  col = mix(col, bedCol * (0.98 + caustic * 0.05), seeBed * 0.96);
   col += vec3(0.10, 0.12, 0.05) * max(caustic, 0.0) * seeBed * uLight * 0.45;
-  col += vec3(0.05, 0.06, 0.03) * (current - 0.5) * (0.4 + deepMix * 0.3);
+  col *= rippleShade;
+  col += vec3(0.05, 0.07, 0.04) * (wind - 0.45) * 0.55;
+  // Current streaks and wind grain keep the channel from reading as a flat sheet.
+  float streakBand = sin(vWorld.x * 0.9 + vWorld.z * 0.22 + uTime * (0.8 + flow)) * 0.5 + 0.5;
+  col += vec3(0.08, 0.10, 0.04) * (streakBand - 0.45) * (0.55 + deepMix * 0.25);
+  col = mix(col, col * vec3(0.82, 0.90, 0.78), wind * 0.18);
   vec3 R = reflect(-view, n);
   vec3 skyRefl = mix(uHorizon, uSky, clamp(R.y * 0.85 + 0.1, 0.0, 1.0));
   vec3 refl = skyRefl;
   if (uHasEnv > 0.5) {
     vec3 hdr = texture2D(uEnv, envUv(R)).rgb;
     vec3 mapped = (hdr * 0.48) / (vec3(1.0) + hdr * 0.48);
-    refl = mix(skyRefl, mapped, 0.78);
+    refl = mix(skyRefl, mapped, 0.62);
   }
+  // Break the mirror: wind grain, current streaks, and a duller sky so dusk is not glass.
+  float streak = sin(vWorld.x * 1.8 + vWorld.z * 0.35 + uTime * (1.1 + flow)) * 0.5 + 0.5;
+  float chopGrain = texture2D(uNrm, vWorld.xz * 0.48 + vec2(uTime * 0.07, -uTime * 0.04)).g;
+  refl = mix(refl, skyRefl, 0.62 + wind * 0.18 + streak * 0.10 + chopGrain * 0.12);
+  refl *= 0.38 + wind * 0.14 + chopGrain * 0.10;
   vec3 warmSun = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.62, 0.28), uWarm);
-  refl = mix(refl, warmSun, pow(max(dot(R, normalize(uSunDir)), 0.0), 36.0) * (0.45 + uWarm * 0.4));
-  float reflAmt = fres * (uNight > 0.5 ? 0.34 : 0.62) * (1.0 - seeBed * 0.45);
+  refl = mix(refl, warmSun, pow(max(dot(R, normalize(uSunDir)), 0.0), 28.0) * (0.28 + uWarm * 0.35));
+  float reflAmt = fres * (uNight > 0.5 ? 0.12 : 0.24) * (1.0 - seeBed * 0.62);
   col = mix(col, refl, reflAmt);
   float spec = pow(max(dot(reflect(-normalize(uSunDir), n), view), 0.0), 140.0) * uLight * (1.0 - uRain * .6);
   col += warmSun * spec * (uNight > 0.5 ? 0.28 : 1.05);
-  col *= mix(1.0, 0.34, uNight);
-  float shore = smoothstep(0.85, 0.0, depth) * smoothstep(-0.16, 0.05, depth);
+  col *= mix(1.0, 0.52, uNight);
+  float shore = smoothstep(1.35, 0.0, depth) * smoothstep(-0.28, 0.04, depth);
   float foamNoise = texture2D(uNrm, vWorld.xz * 0.7 + vec2(uTime * 0.04, -uTime * 0.025)).r;
-  float broken = smoothstep(0.38, 0.74, foamNoise + vFoam * 0.4);
-  float foam = max(vFoam * 0.28 * (1.0 - deepMix), shore * broken);
+  float broken = smoothstep(0.28, 0.68, foamNoise + vFoam * 0.4 + wind * 0.16);
+  float foam = max(vFoam * 0.7 * (1.0 - deepMix), shore * broken * 1.15);
   foam = max(foam, abs(rippleN) * 0.55);
-  col = mix(col, vec3(0.88, 0.90, 0.82), clamp(foam, 0.0, 0.9));
-  float alpha = mix(0.10, 0.88, smoothstep(0.02, 1.9, depth));
-  alpha = mix(alpha, 0.28, seeBed * 0.78);
-  alpha = mix(alpha, 0.94, foam * 0.45);
+  foam = max(foam, smoothstep(0.48, 0.84, wind) * (1.0 - deepMix) * 0.38);
+  foam = max(foam, shore * smoothstep(0.32, 0.70, foamNoise + streak * 0.25) * 0.85);
+  float mudEdge = shore * (0.72 + mudMix * 0.28);
+  col = mix(col, mud * vec3(0.46, 0.34, 0.18), mudEdge * 0.82);
+  col = mix(col, vec3(0.90, 0.91, 0.82), clamp(foam, 0.0, 0.95));
+  float alpha = mix(0.08, 0.90, smoothstep(0.02, 2.1, depth));
+  alpha = mix(alpha, 0.22, seeBed * 0.86);
+  alpha = mix(alpha, 0.96, foam * 0.55);
+  alpha = mix(alpha, 0.78, mudEdge * 0.35);
   if (uUnder > .5) {
     float shimmer = 0.45 + 0.55 * max(dot(n, vec3(0.0, 1.0, 0.0)), 0.0);
     col = mix(vec3(0.04, 0.12, 0.10), vec3(0.22, 0.38, 0.28), shimmer);
@@ -149,9 +175,9 @@ function scaleTexture(): THREE.CanvasTexture {
   g.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 128; y += 6) for (let x = 0; x < 128; x += 8) {
     const ox = (y / 6) % 2 ? 4 : 0;
-    g.strokeStyle = 'rgba(90, 60, 40, 0.28)';
+    g.strokeStyle = 'rgba(90, 60, 40, 0.16)';
     g.beginPath();
-    g.ellipse(x + ox, y, 3.2, 2.2, 0, 0, Math.PI * 2);
+    g.ellipse(x + ox, y, 2.1, 1.4, 0, 0, Math.PI * 2);
     g.stroke();
   }
   const t = new THREE.CanvasTexture(c);
@@ -201,8 +227,18 @@ export class EstuaryScene {
   private composer: EffectComposer | null = null;
   private fisher: THREE.Group | null = null;
   private mixer: THREE.AnimationMixer | null = null;
+  private maraMixer: THREE.AnimationMixer | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
+  private currentClip = '';
+  private twitchUntil = 0;
+  private lastTwitch = 0;
+  private talkUntil = 0;
+  private lastSpoke = 0;
+  private rightHand: THREE.Object3D | null = null;
+  private leftHand: THREE.Object3D | null = null;
   private kayak: THREE.Group | null = null;
+  private paddle: THREE.Group | null = null;
+  private paddleHome: { parent: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion }[] = [];
   private rod: THREE.Group | null = null;
   private mara: THREE.Group | null = null;
   private readonly fish = new Map<number, THREE.Object3D>();
@@ -213,6 +249,7 @@ export class EstuaryScene {
   private fishShadows: THREE.InstancedMesh | null = null;
   private scaleMap: THREE.CanvasTexture | null = null;
   private birds: THREE.Group | null = null;
+  private debris: THREE.Group | null = null;
   private landedFish: THREE.Object3D | null = null;
   private skyDome: THREE.Mesh | null = null;
   private prints: THREE.InstancedMesh | null = null;
@@ -220,6 +257,8 @@ export class EstuaryScene {
   private lookYaw = 0; private lookPitch = .22;
   private lastPhase = '';
   private lastMode = '';
+  private kayakEnterUntil = 0;
+  private lastFpsAt = 0;
   private hdri: Partial<Record<string, THREE.Texture>> = {};
   private envReady = false;
   private built = false;
@@ -265,11 +304,18 @@ export class EstuaryScene {
 
   private async build(): Promise<void> {
     const loader = new THREE.TextureLoader();
-    const loadTex = (p: string) => loader.loadAsync(asset(p)).catch(() => null);
+    const phone = this.quality.name === 'low' || this.host.clientWidth < 700;
+    const loadTex = async (name: string) => {
+      const webp = phone ? `tex/phone/${name}.webp` : `tex/${name}.webp`;
+      return (await loader.loadAsync(asset(webp)).catch(() => null))
+        ?? (await loader.loadAsync(asset(`tex/${name}.webp`)).catch(() => null))
+        ?? (await loader.loadAsync(asset(`tex/${name}.jpg`)).catch(() => null))
+        ?? (await loader.loadAsync(asset(`tex/${name}.png`)).catch(() => null));
+    };
     const [sandD, sandN, sandR, mudD, mudN, grassD, barkD, dampD, gumD] = await Promise.all([
-      loadTex('tex/sand_diff.jpg'), loadTex('tex/sand_nor.jpg'), loadTex('tex/sand_rough.jpg'),
-      loadTex('tex/mud_diff.jpg'), loadTex('tex/mud_nor.jpg'), loadTex('tex/grass_diff.jpg'), loadTex('tex/bark_diff.jpg'),
-      loadTex('tex/damp_diff.jpg'), loadTex('tex/gum_diff.jpg'),
+      loadTex('sand_diff'), loadTex('sand_nor'), loadTex('sand_rough'),
+      loadTex('mud_diff'), loadTex('mud_nor'), loadTex('grass_diff'), loadTex('bark_diff'),
+      loadTex('damp_diff'), loadTex('gum_diff'),
     ]);
     for (const t of [sandD, sandN, sandR, mudD, mudN, grassD, barkD, dampD, gumD]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
     this.gumBark = gumD;
@@ -279,11 +325,11 @@ export class EstuaryScene {
     this.makeWater(sandD, mudD);
     await this.loadModels();
     this.placeMangroves(barkD);
-    await this.scatterProps();
     this.makeWildlife();
-    if (this.quality.hdri) await this.loadHdri();
     this.setupComposer();
     this.built = true;
+    // First playable screen is up. Heavy scanned props and HDRIs stream in after.
+    void this.streamDetail();
     this.lure.visible = false; this.scene.add(this.lure);
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
     this.line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xe8efe8 }));
@@ -418,7 +464,7 @@ export class EstuaryScene {
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
         uTime: { value: 0 }, uChop: { value: 1 }, uTide: { value: 0 }, uFlow: { value: 0 },
-        uDeep: { value: new THREE.Color(0x0c3a3c) }, uShallow: { value: new THREE.Color(0xb7c878) },
+        uDeep: { value: new THREE.Color(0x1a5550) }, uShallow: { value: new THREE.Color(0xc4c878) },
         uSunDir: { value: new THREE.Vector3(.3, .8, .4) }, uSky: { value: new THREE.Color(0x6f93b0) },
         uHorizon: { value: new THREE.Color(0xc4b496) },
         uLight: { value: 1 }, uRain: { value: 0 }, uUnder: { value: 0 }, uNight: { value: 0 }, uWarm: { value: 0 },
@@ -437,7 +483,9 @@ export class EstuaryScene {
 
   private async loadModels(): Promise<void> {
     const gltf = new GLTFLoader();
-    const names = ['fisher', 'kayak', 'mangrove_0', 'mangrove_1', 'mangrove_2', 'mangrove_3', 'jack', 'barra', 'bream', 'minnow', 'flathead', 'jetty', 'rod', 'rocks', 'crab'];
+    gltf.setMeshoptDecoder(MeshoptDecoder);
+    // First playable screen: the fisher, kayak, mangroves, jack, jetty and rod. Other fish stream in after.
+    const names = ['fisher', 'kayak', 'mangrove_0', 'mangrove_1', 'mangrove_2', 'mangrove_3', 'jack', 'jetty', 'rod', 'rocks', 'crab'];
     await Promise.all(names.map(async (n) => {
       try {
         const g = await gltf.loadAsync(asset(`models/${n}.glb`));
@@ -448,7 +496,12 @@ export class EstuaryScene {
           this.tintFisher(g.scene);
           this.mixer = new THREE.AnimationMixer(g.scene);
           for (const clip of g.animations) this.actions.set(clip.name, this.mixer.clipAction(clip));
-          this.play('idle');
+          g.scene.traverse((o) => {
+            if (o.name === 'handR' || o.name === 'hand.R') this.rightHand = o;
+            if (o.name === 'handL' || o.name === 'hand.L') this.leftHand = o;
+          });
+          this.play('idle', false);
+          this.mixer.update(0);
           this.scene.add(g.scene);
         } else if (n === 'kayak') {
           this.kayak = g.scene;
@@ -459,8 +512,9 @@ export class EstuaryScene {
             if (mat?.name === 'hull' || mat?.name === 'wet') { mat.roughness = 0.22; mat.metalness = 0.08; }
           });
           this.scene.add(g.scene);
+          this.bindPaddle(g.scene);
         }
-        else if (n === 'rod') { this.rod = g.scene; this.scene.add(g.scene); }
+        else if (n === 'rod') { this.rod = g.scene; }
         else if (n === 'jetty') {
           g.scene.position.set(LANDMARKS.jetty.x, 0, 6);
           this.scene.add(g.scene);
@@ -486,6 +540,76 @@ export class EstuaryScene {
     this.mara.position.set(LANDMARKS.mara.x, ground(LANDMARKS.mara.x, LANDMARKS.mara.z), LANDMARKS.mara.z);
     this.mara.rotation.y = 0.6;
     this.scene.add(this.mara);
+    const maraIdle = this.models.get('fisher');
+    if (maraIdle && this.fisher) {
+      this.maraMixer = new THREE.AnimationMixer(this.mara);
+      const idleClip = this.actions.get('idle')?.getClip();
+      if (idleClip) {
+        this.maraMixer.clipAction(idleClip).play();
+        this.maraMixer.update(0);
+      }
+    }
+    this.attachRod();
+  }
+
+  private attachRod(): void {
+    if (!this.rod) return;
+    if (!this.rightHand && this.fisher) {
+      this.rightHand = this.fisher.getObjectByName('handR') ?? this.fisher.getObjectByName('hand.R') ?? null;
+    }
+    if (!this.leftHand && this.fisher) {
+      this.leftHand = this.fisher.getObjectByName('handL') ?? this.fisher.getObjectByName('hand.L') ?? null;
+    }
+    // Parent to the scene and follow the right hand, so the blank can rise
+    // independently of the hand bone's local axes.
+    this.scene.add(this.rod);
+    this.rod.scale.setScalar(1.05);
+  }
+
+  private bindPaddle(kayak: THREE.Object3D): void {
+    this.paddle = new THREE.Group();
+    this.paddleHome = [];
+    for (const name of ['shaft', 'bladeA', 'bladeB']) {
+      const bit = kayak.getObjectByName(name);
+      if (!bit || !bit.parent) continue;
+      this.paddleHome.push({ parent: bit.parent, pos: bit.position.clone(), quat: bit.quaternion.clone() });
+      this.paddle.add(bit);
+    }
+    // Recenter so the shaft middle sits on the paddle origin and can follow the hands.
+    const shaft = this.paddle.getObjectByName('shaft');
+    const bladeA = this.paddle.getObjectByName('bladeA');
+    const bladeB = this.paddle.getObjectByName('bladeB');
+    if (shaft) shaft.position.set(0, 0, 0);
+    if (bladeA) bladeA.position.set(1.12, 0, 0);
+    if (bladeB) bladeB.position.set(-1.12, 0, 0);
+    this.scene.add(this.paddle);
+  }
+
+  private posePaddle(g: AdventureGame): void {
+    if (!this.paddle || !this.kayak) return;
+    if (g.mode !== 'kayak' || !this.leftHand || !this.rightHand) {
+      // Beached paddle stays laid across the cockpit.
+      const home = this.paddleHome.find((h) => h.parent)?.pos;
+      const local = home ? home.clone() : new THREE.Vector3(0, 0.34, -0.22);
+      this.kayak.localToWorld(local);
+      this.paddle.position.copy(local);
+      this.paddle.quaternion.copy(this.kayak.quaternion);
+      this.paddle.visible = true;
+      return;
+    }
+    const left = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    this.leftHand.getWorldPosition(left);
+    this.rightHand.getWorldPosition(right);
+    const mid = left.clone().add(right).multiplyScalar(0.5);
+    // Keep the shaft level across the lap. A steep hand-to-hand tilt throws a blade through the hat.
+    const dir = right.clone().sub(left);
+    dir.y = 0;
+    if (dir.lengthSq() < 0.01) dir.set(Math.cos(g.yaw), 0, -Math.sin(g.yaw));
+    dir.normalize();
+    this.paddle.position.copy(mid);
+    this.paddle.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
+    this.paddle.visible = true;
   }
 
   private tintFisher(root: THREE.Object3D): void {
@@ -502,7 +626,7 @@ export class EstuaryScene {
         const hex = colors[m.name];
         if (hex) m.color.set(hex);
         m.roughness = m.name === 'skin' ? 0.58 : Math.max(m.roughness ?? 0.6, 0.55);
-        m.envMapIntensity = 0.35;
+        m.envMapIntensity = 0.55;
         return m;
       };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(paint) : paint(mesh.material);
@@ -543,9 +667,10 @@ export class EstuaryScene {
       const src = proto[kind] ?? proto[i % 3];
       const tree = src ? src.clone(true) : this.fallbackMangrove();
       tree.position.set(x, ground(x, z), z);
-      tree.rotation.y = i * 1.7;
-      const tall = kind === 3 ? 0.7 + (i % 4) * 0.06 : 0.82 + ((i * 17) % 10) * 0.08;
-      tree.scale.set(tall * (0.88 + (i % 3) * 0.08), tall * (kind === 2 ? 0.92 : 1), tall * (0.9 + (i % 4) * 0.05));
+      tree.rotation.y = i * 1.7 + (i % 5) * 0.31;
+      tree.rotation.z = ((i % 7) - 3) * 0.035;
+      const tall = kind === 3 ? 0.62 + (i % 5) * 0.07 : 0.74 + ((i * 17) % 12) * 0.07;
+      tree.scale.set(tall * (0.82 + (i % 4) * 0.09), tall * (kind === 2 ? 0.86 : 0.94 + (i % 3) * 0.06), tall * (0.84 + (i % 5) * 0.05));
       this.dressMangrove(tree, bark, i);
       this.scene.add(tree); this.mangroves.push(tree); n++;
     }
@@ -618,19 +743,20 @@ export class EstuaryScene {
 
   private async scatterProps(): Promise<void> {
     const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
     const wood = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: .9 });
     const rock = new THREE.MeshStandardMaterial({ color: 0x6a6258, roughness: .85 });
     let trunk: THREE.Object3D | null = null;
     let grass: THREE.Object3D | null = null;
     let grassAlpha: THREE.Texture | null = null;
-    try { trunk = (await loader.loadAsync(asset('models/trunk/dead_tree_trunk_1k.gltf'))).scene; } catch { trunk = null; }
+    try { trunk = (await loader.loadAsync(asset('models/trunk/dead_tree_trunk_1k.glb'))).scene; } catch { trunk = null; }
     try {
-      grass = (await loader.loadAsync(asset('models/grass/grass_medium_01_1k.gltf'))).scene;
+      grass = (await loader.loadAsync(asset('models/grass/grass_medium_01_1k.glb'))).scene;
       const keep = grass.children.find((c) => c.name.includes('small_a')) ?? grass.children[0];
       for (const child of [...grass.children]) if (child !== keep) grass.remove(child);
       if (keep) keep.position.set(0, 0, 0);
     } catch { grass = null; }
-    try { grassAlpha = await new THREE.TextureLoader().loadAsync(asset('models/grass/textures/grass_alpha_1k.png')); } catch { grassAlpha = null; }
+    try { grassAlpha = await new THREE.TextureLoader().loadAsync(asset('models/grass/textures/grass_alpha_1k.webp')); } catch { grassAlpha = null; }
     if (trunk) {
       trunk.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = this.quality.shadows; m.receiveShadow = true; } });
       for (let i = 0; i < 6; i++) {
@@ -652,7 +778,7 @@ export class EstuaryScene {
       }
     }
     let scannedRock: THREE.Object3D | null = null;
-    try { scannedRock = (await loader.loadAsync(asset('models/rock_07/rock_07_1k.gltf'))).scene; } catch { scannedRock = null; }
+    try { scannedRock = (await loader.loadAsync(asset('models/rock_07/rock_07_1k.glb'))).scene; } catch { scannedRock = null; }
     const rockSrc = scannedRock ?? this.models.get('rocks');
     for (let i = 0; i < 10; i++) {
       const x = -16 + i * 2.8, z = 17.2 + (i % 2) * .6;
@@ -689,28 +815,41 @@ export class EstuaryScene {
         this.scene.add(gclump);
       }
     }
-    const reedMat = new THREE.MeshStandardMaterial({ color: 0x6a7a32, roughness: .8, side: THREE.DoubleSide });
-    const grassN = this.quality.name === 'low' ? 16 : 36;
+    const reedMats = [
+      new THREE.MeshStandardMaterial({ color: 0x6a7a32, roughness: .8, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0x4e6230, roughness: .84, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0x7a6a38, roughness: .78, side: THREE.DoubleSide }),
+    ];
+    const grassN = this.quality.name === 'low' ? 22 : 48;
     for (let i = 0; i < grassN; i++) {
-      const x = -22 + (i * 1.7) % 44, z = 13.2 + (i % 6) * .35;
-      if (depthAt(x, z, 0) > .35) continue;
-      if (grass) {
+      const x = -28 + (i * 1.55) % 56, z = 12.4 + (i % 8) * .42;
+      if (depthAt(x, z, 0) > .42) continue;
+      if (grass && i % 3 !== 0) {
         const g = grass.clone(true);
         g.position.set(x, ground(x, z), z);
-        g.rotation.y = i;
-        g.scale.setScalar(1.1 + (i % 4) * 0.15);
+        g.rotation.y = i * 0.7;
+        g.scale.set(0.9 + (i % 4) * 0.18, 0.85 + (i % 5) * 0.16, 0.9 + (i % 3) * 0.14);
         g.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { const mat = mesh.material as THREE.MeshStandardMaterial; if (mat) { mat.side = THREE.DoubleSide; if (grassAlpha) { mat.alphaMap = grassAlpha; mat.transparent = true; mat.alphaTest = .4; } } } });
         this.scene.add(g);
-      } else {
-        const reed = new THREE.Mesh(new THREE.PlaneGeometry(.08, .7 + (i % 4) * .15), reedMat);
-        reed.position.set(x, ground(x, z) + .35, z); this.scene.add(reed);
       }
+      const reed = new THREE.Mesh(new THREE.PlaneGeometry(.06 + (i % 3) * 0.02, .55 + (i % 5) * .16), reedMats[i % 3]!);
+      reed.position.set(x + 0.12, ground(x, z) + .32 + (i % 4) * 0.04, z);
+      reed.rotation.y = i * 0.9;
+      this.scene.add(reed);
+    }
+    const mudPatch = new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: .95 });
+    for (let i = 0; i < 10; i++) {
+      const x = -20 + i * 4.2, z = 14.6 + (i % 3) * 0.5;
+      const patch = new THREE.Mesh(new THREE.CircleGeometry(0.55 + (i % 3) * 0.2, 8), mudPatch);
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set(x, ground(x, z) + 0.02, z);
+      this.scene.add(patch);
     }
     /* distant hills */
     if (this.quality.name !== 'low') {
       try {
-        const shrub = (await loader.loadAsync(asset('models/shrub_02/shrub_02_1k.gltf'))).scene;
-        const fern = (await loader.loadAsync(asset('models/fern_02/fern_02_1k.gltf'))).scene;
+        const shrub = (await loader.loadAsync(asset('models/shrub_02/shrub_02_1k.glb'))).scene;
+        const fern = (await loader.loadAsync(asset('models/fern_02/fern_02_1k.glb'))).scene;
         for (let i = 0; i < 8; i++) {
           const plant = (i % 2 ? shrub : fern).clone(true);
           const x = (i < 4 ? -16 : 12) + (i % 4) * 1.8, z = 21.6 + (i % 3) * 0.5;
@@ -732,7 +871,7 @@ export class EstuaryScene {
       this.scene.add(shell);
     }
     try {
-      const branches = (await loader.loadAsync(asset('models/dry_branches/dry_branches_medium_01_1k.gltf'))).scene;
+      const branches = (await loader.loadAsync(asset('models/dry_branches/dry_branches_medium_01_1k.glb'))).scene;
       for (let i = 0; i < 5; i++) {
         const piece = branches.clone(true);
         const x = -10 + i * 3.4, z = 16.8 + (i % 2) * 0.7;
@@ -761,6 +900,25 @@ export class EstuaryScene {
       this.birds.add(bird);
     }
     this.scene.add(this.birds);
+    this.debris = new THREE.Group();
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x6a7a32, roughness: 0.72, side: THREE.DoubleSide });
+    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x8a6a28, roughness: 0.78, side: THREE.DoubleSide });
+    const stickMat = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.88 });
+    const debrisN = this.quality.name === 'low' ? 22 : 40;
+    for (let i = 0; i < debrisN; i++) {
+      const leaf = i % 3 !== 0;
+      const bit = leaf
+        ? new THREE.Mesh(new THREE.CircleGeometry(0.16 + (i % 3) * 0.05, 6), i % 2 ? leafMat : leafMat2)
+        : new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.55 + (i % 4) * 0.12, 5), stickMat);
+      bit.rotation.x = Math.PI / 2;
+      // Drift along the near shore and the channel edge, where debris collects.
+      const x = -28 + (i * 3.1) % 56;
+      const z = 10.4 + (i % 5) * 0.85 + (i % 2) * 2.4;
+      bit.position.set(x, 0.03, z);
+      this.debris.add(bit);
+    }
+    this.scene.add(this.debris);
+    this.plantReeds();
     const rainCount = this.quality.name === 'low' ? 700 : 1400;
     const rainGeo = new THREE.BufferGeometry();
     const rp = new Float32Array(rainCount * 6);
@@ -801,16 +959,54 @@ export class EstuaryScene {
     }
   }
 
-  private async loadHdri(): Promise<void> {
+  private plantReeds(): void {
+    const reedMat = new THREE.MeshStandardMaterial({ color: 0x6d7a38, roughness: 0.8 });
+    const reedDark = new THREE.MeshStandardMaterial({ color: 0x4a5a28, roughness: 0.84 });
+    const count = this.quality.name === 'low' ? 28 : 56;
+    for (let i = 0; i < count; i++) {
+      const x = -40 + (i * 2.7) % 80;
+      const z = 11.6 + (i % 4) * 0.55;
+      if (ground(x, z) > 0.35) continue;
+      const h = 0.55 + (i % 5) * 0.12;
+      const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, h, 4), i % 2 ? reedMat : reedDark);
+      reed.position.set(x, ground(x, z) + h * 0.45, z);
+      reed.rotation.z = ((i % 5) - 2) * 0.08;
+      reed.rotation.x = ((i % 3) - 1) * 0.06;
+      this.scene.add(reed);
+    }
+    const mudMat = new THREE.MeshStandardMaterial({ color: 0x5a4630, roughness: 1 });
+    for (let i = 0; i < 14; i++) {
+      const x = -24 + i * 3.4;
+      const z = 13.4 + (i % 3) * 0.4;
+      const patch = new THREE.Mesh(new THREE.CircleGeometry(0.7 + (i % 3) * 0.25, 8), mudMat);
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set(x, ground(x, z) + 0.02, z);
+      this.scene.add(patch);
+    }
+  }
+
+  private async streamDetail(): Promise<void> {
+    await this.loadLateFish();
+    await this.scatterProps();
+    if (this.quality.hdri) {
+      const first = lightingFor(this.game().clock.hour, this.game().clock.weather).hdri;
+      await this.loadHdri(first);
+      void this.loadHdri();
+    }
+  }
+
+  private async loadHdri(only?: 'day' | 'sunset' | 'night' | 'overcast'): Promise<void> {
     const loader = new RGBELoader();
-    for (const name of ['day', 'sunset', 'night', 'overcast'] as const) {
+    const names = only ? [only] : (['day', 'sunset', 'night', 'overcast'] as const);
+    for (const name of names) {
+      if (this.hdri[name]) continue;
       try {
         const tex = await loader.loadAsync(asset(`hdri/${name}.hdr`));
         tex.mapping = THREE.EquirectangularReflectionMapping;
         this.hdri[name] = tex;
       } catch { /* procedural sky remains */ }
     }
-    this.envReady = !!this.hdri.day;
+    this.envReady = !!(this.hdri.day || this.hdri.sunset || this.hdri.night || this.hdri.overcast);
   }
 
   private setupComposer(): void {
@@ -823,11 +1019,67 @@ export class EstuaryScene {
     this.composer = c;
   }
 
-  private play(name: string): void {
+  private poseRod(g: AdventureGame, gy: number): void {
+    if (!this.rod) return;
+    this.rod.visible = g.mode === 'foot';
+    if (!this.rod.visible) return;
+    const bend = g.phase === 'fight' ? .16 : g.phase === 'charging' ? .22 : g.time < this.twitchUntil ? .10 : 0;
+    if (this.rightHand) {
+      const hand = new THREE.Vector3();
+      this.rightHand.getWorldPosition(hand);
+      this.rod.position.copy(hand);
+      // Blank is local +Y. Yaw with the fisher, then pitch the tip up past the shoulder.
+      this.rod.rotation.set(0, g.yaw, 0);
+      // Positive pitch sends the blank forward of the fisher, tip above the grip.
+      this.rod.rotateX(0.58 + bend);
+      this.rod.rotateZ(-0.12);
+      this.rod.translateY(-0.16);
+      this.rod.scale.setScalar(1.05);
+    } else {
+      this.rod.position.set(g.x + Math.sin(g.yaw) * .22 + Math.cos(g.yaw) * .28, gy + 0.78, g.z + Math.cos(g.yaw) * .22 - Math.sin(g.yaw) * .28);
+      this.rod.rotation.set(-0.55 - bend, g.yaw + .18, .08);
+      this.rod.scale.setScalar(1.45);
+    }
+  }
+
+  private async loadLateFish(): Promise<void> {
+    const gltf = new GLTFLoader();
+    gltf.setMeshoptDecoder(MeshoptDecoder);
+    for (const n of ['barra', 'bream', 'minnow', 'flathead']) {
+      if (this.models.has(n)) continue;
+      try {
+        const g = await gltf.loadAsync(asset(`models/${n}.glb`));
+        g.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = this.quality.shadows; m.receiveShadow = true; } });
+        this.models.set(n, g.scene);
+      } catch { /* sphere fallback remains */ }
+    }
+    // Replace any fallback spheres that spawned before the models arrived.
+    for (const [id, mesh] of this.fish) {
+      const live = this.game().fish.find((f) => f.id === id);
+      if (!live) continue;
+      this.scene.remove(mesh);
+      const next = this.fishModel(live.kind.name);
+      this.fish.set(id, next);
+      this.scene.add(next);
+    }
+  }
+
+  private play(name: string, fade = true): void {
     const next = this.actions.get(name) ?? this.actions.get('idle');
     if (!next) return;
-    for (const a of this.actions.values()) if (a !== next) a.fadeOut(.2);
-    next.reset().fadeIn(.2).play();
+    if (this.currentClip === name && next.isRunning()) return;
+    for (const a of this.actions.values()) if (a !== next) a.fadeOut(fade ? .18 : 0);
+    if (name === 'kayak_enter' || name === 'twitch' || name === 'talk') {
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+    } else {
+      next.setLoop(THREE.LoopRepeat, Infinity);
+      next.clampWhenFinished = false;
+    }
+    next.reset();
+    if (fade) next.fadeIn(.18).play();
+    else next.setEffectiveWeight(1).play();
+    this.currentClip = name;
   }
 
   private fishModel(name: string): THREE.Object3D {
@@ -846,7 +1098,10 @@ export class EstuaryScene {
           mat.vertexColors = true;
           mat.color.set(0xffffff);
           // The scale sheet reads as a checker on the jack. Keep it for the other species.
-          if (this.scaleMap && key !== 'jack') { mat.map = this.scaleMap; mat.map.repeat.set(4, 2); }
+          if (this.scaleMap) {
+            mat.map = this.scaleMap;
+            mat.map.repeat.set(key === 'jack' ? 7 : 4, key === 'jack' ? 3 : 2);
+          }
         }
         mat.roughness = Math.min(mat.roughness, .32);
         mat.metalness = 0.06;
@@ -919,13 +1174,14 @@ export class EstuaryScene {
     this.sun.target.position.set(g.x, 0, g.z);
     this.sun.color.setRGB(...light.sunColor);
     this.sun.intensity = light.sunIntensity;
-    this.hemi.intensity = light.label === 'night' ? 0.28 : light.label === 'storm' ? 0.26 : light.label === 'rain' ? 0.34 : 0.32 + g.clock.light * 0.22;
+    this.hemi.intensity = light.label === 'night' ? 0.52 : light.label === 'storm' ? 0.32 : light.label === 'rain' ? 0.42 : 0.48 + g.clock.light * 0.28;
     this.hemi.groundColor.set(light.label === 'night' ? 0x1a2218 : 0x6a5a3a);
     if (this.grade) {
-      this.grade.uniforms.uNight.value = light.label === 'night' ? 0.72 : 0;
+      this.grade.uniforms.uNight.value = light.label === 'night' ? 0.42 : 0;
     }
     this.waterMat.uniforms.uSunDir.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
 
+    if (this.quality.hdri && !this.hdri[light.hdri]) void this.loadHdri(light.hdri);
     const hdri = this.hdri[light.hdri];
     const useHdri = !!(hdri && this.envReady);
     // The HDRI sun is fixed in the panorama, so the visible sky is the procedural dome,
@@ -974,43 +1230,65 @@ export class EstuaryScene {
     this.mangroves.forEach((tree, i) => { tree.rotation.z = Math.sin(g.time * 0.7 + i) * 0.015; });
     this.renderer.toneMappingExposure = light.exposure * (this.quality.name === 'low' ? 1.0 : 0.96);
 
-    const gy = Math.max(ground(g.x, g.z), tide) + (g.mode === 'kayak' ? .05 : 0);
+    if (g.mode !== this.lastMode) {
+      this.feedback.splash(g.x, g.z, .7);
+      if (g.mode === 'kayak') this.kayakEnterUntil = g.time + 0.85;
+      this.lastMode = g.mode;
+    }
+
+    const kx = g.mode === 'kayak' ? g.x : LANDMARKS.kayak.x;
+    const kz = g.mode === 'kayak' ? g.z : LANDMARKS.kayak.z;
+    // Hull sits on the sand when beached and on the tide when afloat.
+    const kayakY = Math.max(ground(kx, kz) + 0.06, tide + 0.03);
+    const standingY = Math.max(ground(g.x, g.z), tide);
+    // Hips sit about 0.89 m above the fisher origin. Drop the origin so the hips
+    // meet the seat and the bent knees stay inside the cockpit.
+    let gy = standingY;
+    if (g.mode === 'kayak') {
+      const seatedY = kayakY - 0.56;
+      if (g.time < this.kayakEnterUntil) {
+        const enter = 1 - (this.kayakEnterUntil - g.time) / 0.85;
+        const settle = Math.min(1, Math.max(0, (enter - 0.15) / 0.45));
+        gy = standingY + (seatedY - standingY) * settle;
+      } else gy = seatedY;
+    }
     if (this.fisher) {
       this.fisher.position.set(g.x, gy, g.z);
       this.fisher.rotation.y = g.yaw;
-      this.fisher.visible = g.mode === 'foot';
-    }
-    if (this.rod) {
-      this.rod.visible = g.mode === 'foot';
-      const bend = g.phase === 'fight' ? .55 : g.phase === 'charging' ? .25 : .08;
-      this.rod.position.set(g.x + Math.sin(g.yaw) * .22 + Math.cos(g.yaw) * .28, gy + 0.78, g.z + Math.cos(g.yaw) * .22 - Math.sin(g.yaw) * .28);
-      this.rod.rotation.set(-0.55 - bend, g.yaw + .18, .08);
-      this.rod.scale.setScalar(1.45);
+      this.fisher.visible = true;
     }
     if (this.kayak) {
-      const kx = g.mode === 'kayak' ? g.x : LANDMARKS.kayak.x;
-      const kz = g.mode === 'kayak' ? g.z : LANDMARKS.kayak.z;
-      this.kayak.position.set(kx, g.mode === 'kayak' ? tide + .02 : ground(kx, kz) + .12, kz);
-      this.kayak.rotation.y = g.mode === 'kayak' ? g.yaw : .5;
+      this.kayak.position.set(kx, kayakY, kz);
+      // The kayak bow faces the opposite way from the fisher rig, so turn the hull
+      // to put the foot braces in front of the seated legs.
+      this.kayak.rotation.y = g.mode === 'kayak' ? g.yaw + Math.PI : .5 + Math.PI;
       this.kayak.rotation.z = g.mode === 'kayak' ? Math.sin(g.time * 2) * .03 : 0;
     }
 
+    if (g.spoke !== this.lastSpoke) { this.talkUntil = g.time + 1.1; this.lastSpoke = g.spoke; }
+    if (g.twitchSeq !== this.lastTwitch) {
+      this.lastTwitch = g.twitchSeq;
+      if (g.lure) this.feedback.splash(g.lure.x, g.lure.z, .35);
+      this.twitchUntil = g.time + 0.45;
+    }
     if (g.phase !== this.lastPhase) {
-      if (g.phase === 'charging' || g.phase === 'flying') this.play('cast');
-      else if (g.phase === 'present' && g.reel) this.play('reel');
-      else if (g.phase === 'fight') this.play('reel');
-      else this.play(this.moving ? 'walk' : 'idle');
       if (g.phase === 'flying' && g.lure) this.feedback.splash(g.lure.x, g.lure.z, .9);
       if (g.phase === 'bite' && g.lure) this.feedback.splash(g.lure.x, g.lure.z, 1.1);
       this.lastPhase = g.phase;
     }
-    if (g.mode !== this.lastMode) { this.feedback.splash(g.x, g.z, .7); this.play(g.mode === 'kayak' ? 'kayak' : 'idle'); this.lastMode = g.mode; }
-    if (g.twitch && g.lure) { this.feedback.splash(g.lure.x, g.lure.z, .35); this.play('twitch'); }
-
-    if (this.moving && g.phase === 'roam') this.play('walk');
-    else if (!this.moving && g.phase === 'roam' && g.mode === 'foot') this.play('idle');
+    if (g.mode === 'kayak') this.play(g.time < this.kayakEnterUntil ? 'kayak_enter' : 'kayak');
+    else if (g.time < this.talkUntil) this.play('talk');
+    else if (g.phase === 'charging' || g.phase === 'flying') this.play('cast');
+    else if (g.time < this.twitchUntil) this.play('twitch');
+    else if (g.phase === 'fight' || (g.phase === 'present' && g.reel)) this.play('reel');
+    else if (this.moving && (g.phase === 'roam' || g.phase === 'present')) this.play('walk');
+    else this.play('idle');
     this.feedback.stepAll(dt);
     this.mixer?.update(dt);
+    this.maraMixer?.update(dt);
+    if (this.fisher) this.fisher.updateMatrixWorld(true);
+    this.poseRod(g, gy);
+    this.posePaddle(g);
 
     const live = new Set<number>();
     for (const f of g.fish) {
@@ -1068,7 +1346,7 @@ export class EstuaryScene {
     if (g.lure) { this.lure.visible = true; this.lure.position.set(g.lure.x, tide - g.lure.depth * .35, g.lure.z); }
     else this.lure.visible = false;
     if (this.line && this.rod) {
-      const a = new THREE.Vector3(); this.rod.getWorldPosition(a); a.y += 1.4;
+      const a = new THREE.Vector3(0, 1.85, 0); this.rod.localToWorld(a);
       const b = g.lure ? new THREE.Vector3(g.lure.x, tide - .1, g.lure.z) : a.clone();
       this.line.geometry.setFromPoints([a, b]);
       this.line.visible = !!(g.lure || g.phase === 'fight');
@@ -1091,6 +1369,14 @@ export class EstuaryScene {
     if (this.birds) {
       this.birds.position.x = Math.sin(g.time * .15) * 8;
       this.birds.children.forEach((b, i) => { b.position.y = 7 + Math.sin(g.time * 1.4 + i) * .4; });
+    }
+    if (this.debris) {
+      this.debris.children.forEach((bit, i) => {
+        bit.position.x += Math.sin(g.time * 0.3 + i) * 0.004 + g.clock.flow * 0.01;
+        bit.position.z += Math.cos(g.time * 0.22 + i) * 0.003;
+        bit.position.y = tide + 0.015 + Math.sin(g.time * 1.4 + i) * 0.012;
+        bit.rotation.z = g.time * 0.15 + i;
+      });
     }
 
     if (this.prints) {
@@ -1121,13 +1407,13 @@ export class EstuaryScene {
       if (this.skyDome) this.skyDome.position.copy(this.camera.position);
       if (this.composer) this.composer.render();
       else this.renderer.render(this.scene, this.camera);
-      this.fps += (1 / Math.max(dt, .001) - this.fps) * .08;
+      this.noteFps();
       return;
     }
 
     const under = this.under || g.under;
     const yaw = g.yaw + this.lookYaw;
-    let eyeY = gy + (g.mode === 'kayak' ? 1.15 : 1.7);
+    let eyeY = gy + (g.mode === 'kayak' ? 1.85 : 1.7);
     let back = this.host.clientWidth < 700 ? 7.2 : 5.2, lookY = gy + .9, tx = g.x, tz = g.z;
     if (under) {
       let ux = g.x, uz = g.z;
@@ -1160,6 +1446,15 @@ export class EstuaryScene {
     if (this.skyDome && this.skyDome.visible) this.skyDome.position.copy(this.camera.position);
     if (this.composer && !under) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
-    this.fps += (1 / Math.max(dt, .001) - this.fps) * .08;
+    this.noteFps();
+  }
+
+  private noteFps(): void {
+    const now = performance.now();
+    if (this.lastFpsAt) {
+      const instant = 1000 / Math.max(1, now - this.lastFpsAt);
+      this.fps += (instant - this.fps) * 0.12;
+    }
+    this.lastFpsAt = now;
   }
 }
