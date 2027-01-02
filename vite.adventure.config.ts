@@ -30,6 +30,51 @@ export function balgalPhoto(): Buffer {
   return Buffer.from(readFileSync(join(here, 'src/adventure/photos/balgal-beach.jpg.b64'), 'utf8'), 'base64');
 }
 
+export const SALTWAKE_CALLS = ['a nibble', 'nibble', 'strike now', 'strike', 'clean strike'] as const;
+
+/** Extract only the nibble/bite recorded calls (~13 KB) from the tracked
+ * base64 announcer pack, so Saltwake voice never ships the full 4.6 MB. */
+export function saltwakeVoicePack(): { data: Buffer; clips: { key: string; bytes: number }[] } {
+  const manifest = JSON.parse(readFileSync(join(here, 'src/assets/voice/announcer.json'), 'utf8')) as [string, number][];
+  const offsets = new Map<string, [number, number]>();
+  let at = 0;
+  for (const [key, len] of manifest) { offsets.set(key, [at, len]); at += len; }
+  const pack = Buffer.concat([0, 1, 2].map((i) =>
+    Buffer.from(readFileSync(join(here, `src/assets/voice/announcer.b64.${i}`), 'utf8').trim(), 'base64')));
+  const clips = SALTWAKE_CALLS.map((key) => {
+    const hit = offsets.get(key);
+    if (!hit) throw new Error(`recorded call missing from announcer manifest: ${key}`);
+    return { key, bytes: hit[1], from: hit[0] };
+  });
+  return {
+    data: Buffer.concat(clips.map((c) => pack.subarray(c.from, c.from + c.bytes))),
+    clips: clips.map(({ key, bytes }) => ({ key, bytes })),
+  };
+}
+
+function adventureVoice(): Plugin {
+  let outDir = join(here, 'dist/adventure');
+  return {
+    name: 'saltwake-voice-calls',
+    configResolved(config) { outDir = resolve(config.root, config.build.outDir); },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if ((req.url ?? '').split('?')[0] === '/assets/voice/saltwake-calls.bin') {
+          res.setHeader('Content-Type', 'application/octet-stream');
+          res.end(saltwakeVoicePack().data);
+          return;
+        }
+        next();
+      });
+    },
+    closeBundle() {
+      const dir = join(outDir, 'assets/voice');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'saltwake-calls.bin'), saltwakeVoicePack().data);
+    },
+  };
+}
+
 function adventurePhotos(): Plugin {
   let outDir = join(here, 'dist/adventure');
   return {
@@ -71,6 +116,6 @@ function adventurePhotos(): Plugin {
 export default defineConfig({
   root: 'src/adventure',
   base: './',
-  plugins: [adventurePhotos()],
+  plugins: [adventurePhotos(), adventureVoice()],
   build: { outDir: '../../dist/adventure', emptyOutDir: true, assetsInlineLimit: 0, modulePreload: { polyfill: false } },
 });

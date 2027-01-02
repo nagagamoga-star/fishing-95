@@ -28,6 +28,9 @@ export interface Fish {
   yaw: number; mind: Mind; hunger: number; fear: number; interest: number;
   homeX: number; homeZ: number; fire: number; grit: number; cunning: number; flash: number;
   alive: boolean;
+  /** Phase 7 presentation state: smoothed turn rate (rad/s, for banking)
+   *  and integrated swim phase. Neither feeds bite odds. */
+  turnRate: number; swimPhase: number;
 }
 
 /** Estimated length (cm) from weight, scaling the kind's typical size. */

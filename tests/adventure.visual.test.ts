@@ -4,6 +4,11 @@ import { lightingFor, nightAmountFor } from '../src/adventure/render/lighting';
 import { AdaptivePixelRatio, defaultQuality, parsePerfFlag, parseQuality, QUALITY } from '../src/adventure/render/quality';
 import { fisherPoseFor, kayakStrokeOffsets } from '../src/adventure/render/fisherPose';
 import { JACK_CLOSEUP, KAYAK_CLOSEUP } from '../src/adventure/render/closeup';
+import { reflectionPlan, waterProfileFor, WATER_FRAG } from '../src/adventure/render/water';
+import { LOCATIONS } from '../src/adventure/sim/locations';
+import { sampleHabitat, seededRng, vegetationProfile, vegetationScale, windStrengthFor } from '../src/adventure/render/vegetation';
+import { ground } from '../src/adventure/sim/terrain';
+import { FINISH_FRAG, bloomFor, composerBytes, gradeFor, postPlan } from '../src/adventure/render/postprocessing';
 
 describe('quality presets', () => {
   it('defaults phones to low and desktops to high', () => {
@@ -13,7 +18,7 @@ describe('quality presets', () => {
     expect(parseQuality('ultra')).toBeNull();
     expect(QUALITY.low.shadows).toBe(false);
     expect(QUALITY.low.hdri).toBe(false);
-    expect(QUALITY.high.shadowSize).toBe(1024);
+    expect(QUALITY.high.shadowSize).toBe(2048);
     expect(QUALITY.cinematic.bloom).toBe(true);
   });
 });
@@ -134,16 +139,16 @@ describe('night and rain lighting', () => {
     expect(nightUnder.underFogFar).toBeLessThan(dayUnder.underFogFar);
   });
 
-  it('leaves midday and sunset anchors unchanged', () => {
+  it('phase 1 anchors: stronger sun, dusk separation', () => {
     const midday = lightingFor(12, 'clear');
-    expect(midday.sunIntensity).toBeCloseTo(1.7);
-    expect(midday.exposure).toBeCloseTo(0.88);
+    expect(midday.sunIntensity).toBeCloseTo(2.05);
+    expect(midday.exposure).toBeCloseTo(0.84);
     expect(midday.fogNear).toBe(42);
     expect(midday.fogFar).toBe(180);
     const sunset = lightingFor(18.5, 'clear');
     expect(sunset.nightAmount).toBe(0);
-    expect(sunset.sunIntensity).toBeCloseTo(1.85);
-    expect(sunset.exposure).toBeCloseTo(0.78);
+    expect(sunset.sunIntensity).toBeCloseTo(2.15);
+    expect(sunset.exposure).toBeCloseTo(0.80);
     expect(sunset.gradeWarm).toBeCloseTo(0.28);
   });
 });
@@ -158,6 +163,43 @@ describe('footprints and ripples', () => {
     f.splash(0, 10, 1);
     f.stepAll(4);
     expect(f.ripples.length).toBe(0);
+  });
+
+  it('tags disturbances by kind for the water shader', () => {
+    const f = new Feedback();
+    f.splash(0, 6, 0.4, 1); // nibble
+    f.splash(0, 6, 1.1, 2); // bite
+    f.splash(2, 4, 0.5, 3); // paddle
+    expect(f.ripples.map((r) => r.kind)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('water profiles and reflection tiers', () => {
+  it('gives every location style a plausible profile', () => {
+    for (const loc of LOCATIONS) {
+      const prof = waterProfileFor(loc.style);
+      expect(prof.turbidity).toBeGreaterThanOrEqual(0);
+      expect(prof.turbidity).toBeLessThanOrEqual(1);
+      expect(prof.foam).toBeGreaterThan(0);
+    }
+    // Beach flats clearer than the creek wall; weir foam near zero.
+    expect(waterProfileFor('beach').turbidity).toBeLessThan(waterProfileFor('breakwater').turbidity);
+    expect(waterProfileFor('weir').foam).toBeLessThan(waterProfileFor('rocks').foam);
+    expect(waterProfileFor('estuary').bank).toBeGreaterThan(waterProfileFor('beach').bank);
+  });
+
+  it('keeps phone-low free of a reflection pass, richer tiers planar', () => {
+    expect(reflectionPlan('low')).toEqual({ size: 0, interval: 0 });
+    expect(QUALITY.low.reflectionSize).toBe(0);
+    expect(reflectionPlan('medium').interval).toBe(2);
+    expect(reflectionPlan('high').size).toBe(512);
+    expect(reflectionPlan('cinematic').size).toBeGreaterThan(reflectionPlan('high').size);
+    expect(QUALITY.high.reflectionSize).toBe(reflectionPlan('high').size);
+  });
+
+  it('shader reads the lighting rig and planar reflection, not a fixed texture', () => {
+    for (const u of ['uSunColor', 'uSkyTop', 'uHorizon', 'uFogColor', 'uReflect', 'uWake', 'uRippleKind'])
+      expect(WATER_FRAG).toContain(u);
   });
 });
 
@@ -187,11 +229,12 @@ describe('fisher cast and reel poses', () => {
 
   it('makes reeling a braced, circular winding motion', () => {
     const poses = [0, 0.12, 0.24, 0.36].map((time) => fisherPoseFor({ ...base, phase: 'present', reel: true, time }));
-    expect(poses[0]!.reelTimeScale).toBeGreaterThan(1.5);
+    expect(poses[0]!.reelTimeScale).toBeGreaterThan(.9);
+    expect(poses[0]!.reelTimeScale).toBeLessThan(1.4); // natural speed, not the old robotic 1.7x
     expect(poses[0]!.offsets['upper.R']![0]).toBeLessThan(-0.2);
     expect(Math.abs(poses[0]!.offsets.spine![1])).toBeGreaterThan(0.05);
     const forearm = poses.map((p) => p.offsets['fore.L']![0]);
-    expect(Math.max(...forearm) - Math.min(...forearm)).toBeGreaterThan(0.35);
+    expect(Math.max(...forearm) - Math.min(...forearm)).toBeGreaterThan(0.2);
     expect(new Set(poses.map((p) => p.reelAngle?.toFixed(2))).size).toBe(poses.length);
   });
 
@@ -207,11 +250,11 @@ describe('fisher cast and reel poses', () => {
     expect(Math.max(...spineYaw) - Math.min(...spineYaw)).toBeGreaterThan(.1);
   });
 
-  it('leaves idle unoffset', () => {
+  it('idle breathes with small bounded offsets', () => {
     const idle = fisherPoseFor({ ...base, phase: 'roam' });
     expect(idle.castClipTime).toBeNull();
     expect(idle.reelAngle).toBeNull();
-    expect(idle.offsets).toEqual({});
+    for (const offset of Object.values(idle.offsets)) for (const v of offset!) expect(Math.abs(v)).toBeLessThan(.12);
     expect(idle.rodPitch).toBeCloseTo(0.58, 5);
   });
 });
@@ -237,5 +280,122 @@ describe('jack and kayak close-up tweaks', () => {
     expect(KAYAK_CLOSEUP.hullRoughness).toBeGreaterThan(0.22);
     expect(KAYAK_CLOSEUP.paddleThickness).toBeGreaterThan(1.5);
     expect(KAYAK_CLOSEUP.backrestScaleY).toBeGreaterThan(1);
+  });
+});
+
+
+describe('phase 1 lighting depth', () => {
+  it('every tier grounds objects; only medium+ pays for a shadow map', () => {
+    for (const q of Object.values(QUALITY)) expect(q.contactShadows).toBe(true);
+    expect(QUALITY.low.shadows).toBe(false);
+    expect(QUALITY.high.shadowExtent).toBeLessThan(30);
+    expect(QUALITY.high.shadowRadius).toBeGreaterThan(1);
+  });
+  it('dusk separates warm sun from cool shadow fill', () => {
+    const dusk = lightingFor(18.3, 'clear');
+    expect(dusk.sunColor[0]).toBeGreaterThan(dusk.sunColor[2] + .3);
+    expect(dusk.hemiSky[2]).toBeGreaterThan(dusk.hemiSky[0]);
+    expect(dusk.shadowIntensity).toBeGreaterThan(.8);
+  });
+  it('rain softens shadows and midday sun is strongest', () => {
+    expect(lightingFor(14, 'rain').shadowIntensity).toBeLessThan(lightingFor(14, 'clear').shadowIntensity);
+    expect(lightingFor(12.5, 'clear').sunIntensity).toBeGreaterThan(lightingFor(14, 'rain').sunIntensity);
+    expect(lightingFor(21.5, 'clear').contactOpacity).toBeLessThan(lightingFor(12, 'clear').contactOpacity);
+  });
+});
+
+
+describe('phase 3 vegetation and shoreline detail', () => {
+  it('gives each location an ecologically plausible habitat profile', () => {
+    expect(vegetationProfile('estuary').mangrove).toBe(1);
+    expect(vegetationProfile('estuary').counts.pneumatophore).toBeGreaterThan(200);
+    expect(vegetationProfile('rocks').mangrove).toBe(0);
+    expect(vegetationProfile('jetty').mangrove).toBe(0);
+    expect(vegetationProfile('weir').counts.lily).toBeGreaterThan(0);
+    expect(vegetationProfile('weir').counts.pneumatophore ?? 0).toBe(0);
+    expect(vegetationProfile('beach').counts.duneGrass).toBeGreaterThan(vegetationProfile('estuary').counts.duneGrass ?? 0);
+    expect(vegetationProfile('breakwater').mangrove).toBeGreaterThan(0);
+    expect(vegetationProfile('breakwater').mangrove).toBeLessThan(1);
+    // Location identity: only Saltwake is full mangrove forest.
+    for (const loc of LOCATIONS) {
+      if (loc.id !== 'saltwake') expect(loc.visual.vegetation, loc.id).not.toBe('mangrove');
+    }
+    expect(LOCATIONS.find((l) => l.id === 'ross-creek-wall')!.visual.vegetation).toBe('sparse');
+    expect(LOCATIONS.find((l) => l.id === 'ross-weirs')!.visual.vegetation).toBe('grass');
+  });
+
+  it('places habitat by elevation/depth, deterministically', () => {
+    const pegs = sampleHabitat('pneumatophore', 'estuary', 120, 42);
+    expect(pegs.length).toBeGreaterThan(80);
+    for (const p of pegs) {
+      expect(p.y).toBeGreaterThanOrEqual(-0.42);
+      expect(p.y).toBeLessThanOrEqual(0.28);
+      expect(Math.abs(p.y - ground(p.x, p.z))).toBeLessThan(1e-9);
+    }
+    const again = sampleHabitat('pneumatophore', 'estuary', 120, 42);
+    expect(again).toEqual(pegs);
+    const weed = sampleHabitat('submerged', 'estuary', 80, 7);
+    expect(weed.length).toBeGreaterThan(40);
+    for (const p of weed) expect(p.y).toBeLessThan(-0.1);
+    const dune = sampleHabitat('duneGrass', 'beach', 80, 9);
+    for (const p of dune) expect(p.y).toBeGreaterThan(0.35);
+    const rng = seededRng(5);
+    expect([rng(), rng()]).not.toEqual([rng(), rng()]);
+  });
+
+  it('scales density and wind by quality tier, phone-low lean and static', () => {
+    expect(vegetationScale('low')).toBeLessThan(vegetationScale('medium'));
+    expect(vegetationScale('medium')).toBeLessThan(vegetationScale('high'));
+    expect(vegetationScale('cinematic')).toBeGreaterThan(vegetationScale('high'));
+    expect(windStrengthFor('low', 'storm')).toBe(0);
+    expect(windStrengthFor('high', 'storm')).toBeGreaterThan(windStrengthFor('high', 'clear'));
+    expect(windStrengthFor('medium', 'clear')).toBeLessThan(windStrengthFor('high', 'clear'));
+  });
+});
+
+
+describe('phase 5 post-processing tiers', () => {
+  it('keeps phone-low lean: grade only, no AO/bloom/DOF/MSAA/FXAA blur', () => {
+    const low = postPlan('low');
+    expect(low.aoSamples).toBe(0);
+    expect(low.bloom).toBe(false);
+    expect(low.dof).toBe(0);
+    expect(low.samples).toBe(0);
+    expect(low.fxaa).toBe(false);
+    expect(low.passCount).toBe(3);
+  });
+  it('scales AO/MSAA/DOF with tier and keeps pass count flat', () => {
+    expect(postPlan('medium').samples).toBe(2);
+    expect(postPlan('high').samples).toBe(4);
+    expect(postPlan('high').aoSamples).toBeGreaterThan(postPlan('medium').aoSamples);
+    expect(postPlan('cinematic').aoSamples).toBeGreaterThan(postPlan('high').aoSamples);
+    for (const q of ['low', 'medium', 'high', 'cinematic'] as const) {
+      expect(postPlan(q).passCount).toBe(q === 'low' ? 3 : 4);
+      if (q !== 'low') expect(postPlan(q).fxaa).toBe(false);
+    }
+  });
+  it('grades by rig without crushing night or rain', () => {
+    const midday = gradeFor(lightingFor(12, 'clear'), false);
+    const rain = gradeFor(lightingFor(14, 'rain'), false);
+    const night = gradeFor(lightingFor(22, 'clear'), false);
+    const under = gradeFor(lightingFor(12, 'clear'), true);
+    expect(rain.saturation).toBeLessThan(midday.saturation);
+    expect(night.shadowLift).toBeGreaterThan(midday.shadowLift);
+    expect(night.vignette).toBeLessThan(0.14);
+    expect(under.under).toBe(1);
+    expect(under.saturation).toBeLessThan(midday.saturation);
+  });
+  it('bloom targets glitter/lantern, not whole-scene glow', () => {
+    expect(bloomFor(lightingFor(12, 'clear'), false).threshold).toBeGreaterThan(1.1);
+    expect(bloomFor(lightingFor(18.3, 'clear'), false).strength).toBeGreaterThan(bloomFor(lightingFor(12, 'clear'), false).strength);
+    expect(bloomFor(lightingFor(22, 'clear'), false).threshold).toBeLessThan(1);
+    expect(bloomFor(lightingFor(12, 'clear'), true).strength).toBeLessThan(0.03);
+    for (const h of [6.25, 12, 18.3, 22]) expect(bloomFor(lightingFor(h, 'clear'), false).strength).toBeLessThan(0.08);
+  });
+  it('finish shader does depth AO, contextual DOF and haze in one pass', () => {
+    for (const token of ['tDepth', 'ambientOcclusion', 'dofSample', 'uHazeColor', 'uVignette', 'uShadowLift'])
+      expect(FINISH_FRAG).toContain(token);
+    expect(composerBytes(412, 780, 1, false)).toBeGreaterThan(0);
+    expect(composerBytes(412, 780, 1, true)).toBeGreaterThan(composerBytes(412, 780, 1, false));
   });
 });

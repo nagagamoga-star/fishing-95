@@ -9,6 +9,7 @@ import { makeRng, type Rng } from './rng';
 import { lengthCm, type Fish, type Tech } from './species';
 import { LANDMARKS, depthAt, onJetty, walkable, waterY } from './terrain';
 import { STRANGER_FIRST, STRANGER_LINES, STRANGER_NOTE, strangerInRange, strangerPresent } from './stranger';
+import { atmosphereFor, castWind, type Atmosphere } from './atmosphere';
 
 export type Phase = 'roam' | 'charging' | 'flying' | 'present' | 'bite' | 'fight' | 'landed';
 export type Mode = 'foot' | 'kayak';
@@ -48,6 +49,11 @@ export class AdventureGame {
   fight: Fight | null = null;
   hooked: Fish | null = null;
   biteT = 0;
+  /** Nibble taps before a committed bite; seq counters drive haptics/voice/captions. */
+  nibbleSeq = 0; biteSeq = 0; nibbleStrength = 0;
+  approachSeq = 0; hookSeq = 0; runSeq = 0; tensionSeq = 0; lostSeq = 0; landedSeq = 0;
+  private wasRunning = false; private tensionWarnAt = -Infinity;
+  private nextNibbleAt = 0; private nibbleFishId = -1;
   tech: Tech = 'soft';
   drag = 2.4;
   reel = false;
@@ -91,7 +97,11 @@ export class AdventureGame {
     return clamp(this.kayakTransition.t / this.kayakTransition.duration, 0, 1);
   }
   get conditions(): string { return skyLabel(this.clock); }
-  get biteHint(): string { return activity(this.clock) > 1.15 ? 'Fish are moving' : 'Quiet water'; }
+  get biteHint(): string { return activity(this.clock) * this.atmosphere.biteModifier > 1.15 ? 'Fish are moving' : 'Quiet water'; }
+  /** Phase 6 coherent wind/weather/tide field for renderer, audio and fish. */
+  get atmosphere(): Atmosphere {
+    return atmosphereFor(this.time, this.clock.hour, this.clock.weather, this.clock.tide, this.clock.flow, this.location.style);
+  }
   get strangerPresent(): boolean { return strangerPresent(this.clock.hour, this.location.id); }
   get strangerNear(): boolean { return strangerInRange(this.x, this.z, this.clock.hour, this.location.id, this.mode); }
 
@@ -260,9 +270,9 @@ export class AdventureGame {
     // (2-8 m); a full cast from the deck still flies like a beach cast.
     const land = this.onJetty && this.power < .3
       ? { x: this.x + Math.sin(this.yaw) * (2 + this.power * 20), z: this.z + Math.cos(this.yaw) * (2 + this.power * 20), dist: 2 + this.power * 20 }
-      : castLine(this.x, this.z, this.yaw, Math.max(.12, this.power), this.skill.casting, this.clock.rain ? 2 : 0);
+      : castLine(this.x, this.z, this.yaw, Math.max(.12, this.power), this.skill.casting, castWind(this.atmosphere, this.yaw));
     this.lure = { x: land.x, z: land.z, depth: .45, tech: this.tech, action: .4, speed: 0 };
-    this.phase = 'flying'; this.flyT = 0; this.followed = false;
+    this.phase = 'flying'; this.flyT = 0; this.followed = false; this.nextNibbleAt = 0; this.nibbleFishId = -1;
     this.noise = .55; this.noiseX = land.x; this.noiseZ = land.z;
     scare(this.fish, land.x, land.z, .45);
     this.say(`${Math.round(land.dist)} m. Work the lure.`);
@@ -289,7 +299,7 @@ export class AdventureGame {
     f.alive = false;
     this.fight = startFight(f.kind, f.kind.kg * (.85 + this.rng() * .4), Math.hypot(f.x - this.x, f.z - this.z), f);
     this.drag = this.fight.limit * .65;
-    this.phase = 'fight';
+    this.phase = 'fight'; this.hookSeq += 1; this.wasRunning = false;
     this.say(`Hooked a ${f.kind.name}!`);
   }
 
@@ -299,8 +309,15 @@ export class AdventureGame {
 
   private fightStep(dt: number, net: boolean): void {
     if (!this.fight) return;
+    const prevDist = this.fight.dist;
     stepFight(this.fight, { reel: this.reel, drag: this.drag, net }, dt, this.rng);
-    if (this.fight.result === 'lost') {
+    const running = this.fight.dist > prevDist + dt * .4 && this.fight.tension > this.fight.limit * .45;
+    if (running && !this.wasRunning) this.runSeq += 1;
+    this.wasRunning = running;
+    if (this.fight.tension > this.fight.limit * .88 && this.time >= this.tensionWarnAt) {
+      this.tensionSeq += 1; this.tensionWarnAt = this.time + 5;
+    }
+    if (this.fight.result === 'lost') { this.lostSeq += 1;
       this.say(this.fight.reason); this.fight = null; this.hooked = null; this.lure = null; this.phase = 'roam';
     } else if (this.fight.result === 'landed') this.land();
   }
@@ -321,7 +338,7 @@ export class AdventureGame {
     this.lure = null; this.fight = null; this.hooked = null; this.lastCatch = null;
     this.reel = false; this.twitch = false; this.under = false;
     this.power = 0; this.chargeT = 0; this.flyT = 0; this.biteT = 0;
-    this.noise = 0; this.followed = false;
+    this.noise = 0; this.followed = false; this.nextNibbleAt = 0; this.nibbleFishId = -1;
     this.x = loc.stand.x; this.z = loc.stand.z; this.yaw = loc.stand.yaw;
     // The kayak stays where it was left at Saltwake while visiting other
     // places; it is hidden and cannot be boarded away from Saltwake.
@@ -343,7 +360,7 @@ export class AdventureGame {
     this.journal.unshift(entry); this.lastCatch = entry;
     if (!this.discoveredSpecies.includes(name)) this.discoveredSpecies.push(name);
     this.skill.fighting = Math.min(10, this.skill.fighting + .2);
-    this.phase = 'landed';
+    this.phase = 'landed'; this.landedSeq += 1;
     this.say(`Landed ${name}, ${entry.kg} kg. Journal updated.`);
     if (name === 'Mangrove Jack' && this.talked) {
       this.quest.done = true; this.quest.text = 'Mara has her jack. The estuary knows you a little better.';
@@ -404,17 +421,38 @@ export class AdventureGame {
     const senses: Senses = {
       noiseX: this.noiseX, noiseZ: this.noiseZ, noise: this.noise + this.clock.rain * .15,
       shadowX: this.x, shadowZ: this.z, shadow: this.mode === 'kayak' ? .55 : .28,
+      biteModifier: this.atmosphere.biteModifier,
     };
     const lure = this.phase === 'present' ? this.lure : null;
     const ev = stepFish(this.fish, dt, this.clock, lure, senses, this.rng);
     if (ev.boil && this.time >= this.messageHoldUntil) this.say('Bait boiled. Something hunted.');
     if (!this.followed && this.phase === 'present' && this.fish.some((f) => f.alive && f.mind === 'investigate' && f.interest > .55)) {
-      this.followed = true;
+      this.followed = true; this.approachSeq += 1;
       // Gameplay feedback outranks dialogue hold; bait-boil chatter does not.
       this.say('Something is following the lure. Keep it moving.');
     }
+    // Fair nibble phase: an investigating fish close to the lure taps it
+    // before interest commits to a strike. Nibbles signal interest only;
+    // they never guarantee a bite and do not change strike odds.
+    if (this.phase === 'present' && this.lure) {
+      let candidate: Fish | null = null; let best = 0;
+      for (const f of this.fish) {
+        if (!f.alive || f.mind !== 'investigate') continue;
+        const gap = Math.hypot(f.x - this.lure.x, f.z - this.lure.z);
+        const score = f.interest - gap * .06;
+        if (f.interest > .48 && gap < 4.2 && score > best) { best = score; candidate = f; }
+      }
+      if (candidate && this.time >= this.nextNibbleAt) {
+        if (candidate.id !== this.nibbleFishId) { this.nibbleFishId = candidate.id; this.nextNibbleAt = this.time; }
+        this.nibbleSeq += 1;
+        this.nibbleStrength = clamp(.35 + candidate.interest * .55, .35, 1);
+        // Irregular taps, closer together as interest builds.
+        this.nextNibbleAt = this.time + clamp(1.05 - candidate.interest * .55, .42, .9) + this.rng() * .25;
+      } else if (!candidate) this.nibbleFishId = -1;
+    }
     if (ev.strike && this.phase === 'present') {
-      this.hooked = ev.strike; this.phase = 'bite'; this.biteT = 0; this.say('HIT! Strike!');
+      this.hooked = ev.strike; this.phase = 'bite'; this.biteT = 0; this.biteSeq += 1;
+      this.say('BITE! Something has taken your bait! Strike now!');
     }
   }
 
@@ -448,7 +486,7 @@ export class AdventureGame {
     this.messageHoldUntil = 0;
     this.noise = 0; this.noiseX = 0; this.noiseZ = 0;
     this.lastCatch = null;
-    this.followed = false;
+    this.followed = false; this.nextNibbleAt = 0; this.nibbleFishId = -1;
     this.time = 0;
     this.fish = spawnShoal(this.rng, this.clock.tide);
     this.say('Saltwake Estuary. Walk the spit. The kayak is on the sand.');
@@ -469,6 +507,9 @@ export class AdventureGame {
       const p = phaseNow();
       if (p === 'bite' || p === 'fight' || p === 'landed') break;
       if (this.lure) { this.lure.action = 1; this.lure.x = jack.x; this.lure.z = jack.z; }
+      // Keep the debug catch deterministic: other fish stay scared off.
+      for (const f of this.fish) if (f !== jack) { f.fear = 1.2; f.interest = 0; }
+      jack.fear = 0; jack.hunger = 1;
       this.step(1 / 30);
     }
     if (phaseNow() === 'bite') this.strike();

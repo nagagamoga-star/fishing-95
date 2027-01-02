@@ -1,6 +1,7 @@
 /** Footprints and water ripples. Headless so tests can drive them. */
 export interface Mark { x: number; z: number; age: number; kind: 'print' | 'splash' }
-export interface Ripple { x: number; z: number; age: number; strength: number }
+export type RippleKind = 0 | 1 | 2 | 3; // splash | nibble | bite/fight | paddle
+export interface Ripple { x: number; z: number; age: number; strength: number; kind: RippleKind }
 
 export class Feedback {
   readonly marks: Mark[] = [];
@@ -12,13 +13,13 @@ export class Feedback {
     this.step += dt;
     if (this.step < 0.38) return;
     this.step = 0;
-    if (wet > 0.55) this.ripples.push({ x, z, age: 0, strength: 0.45 });
+    if (wet > 0.55) this.ripples.push({ x, z, age: 0, strength: 0.45, kind: 0 });
     else if (wet > 0.05) this.marks.push({ x, z, age: 0, kind: 'print' });
     if (this.marks.length > 40) this.marks.shift();
   }
 
-  splash(x: number, z: number, strength: number): void {
-    this.ripples.push({ x, z, age: 0, strength });
+  splash(x: number, z: number, strength: number, kind: RippleKind = 0): void {
+    this.ripples.push({ x, z, age: 0, strength, kind });
     if (this.ripples.length > 24) this.ripples.shift();
   }
 
