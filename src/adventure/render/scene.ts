@@ -998,7 +998,7 @@ export class EstuaryScene {
     if (!this.rod) return;
     this.rod.visible = g.mode === 'foot';
     if (!this.rod.visible) return;
-    const bend = g.phase === 'fight' ? .16 : g.phase === 'charging' ? .22 : g.time < this.twitchUntil ? .10 : 0;
+    const bend = g.phase === 'fight' ? .16 : g.phase === 'charging' ? .42 : g.phase === 'flying' ? .28 : (g.phase === 'present' && g.reel) ? .2 : g.time < this.twitchUntil ? .10 : 0;
     if (this.rightHand) {
       const hand = new THREE.Vector3();
       this.rightHand.getWorldPosition(hand);
@@ -1215,7 +1215,7 @@ export class EstuaryScene {
     const kz = g.mode === 'kayak' ? g.z : LANDMARKS.kayak.z;
     // Hull sits on the sand when beached and on the tide when afloat.
     const kayakY = Math.max(ground(kx, kz) + 0.06, tide + 0.03);
-    const standingY = Math.max(ground(g.x, g.z), tide);
+    const standingY = ground(g.x, g.z);
     // Hips sit about 0.89 m above the fisher origin. Drop the origin so the hips
     // meet the seat and the bent knees stay inside the cockpit.
     let gy = standingY;
@@ -1328,7 +1328,7 @@ export class EstuaryScene {
     }
 
     if (this.rain) {
-      this.rain.visible = g.clock.rain > 0 || this.storm;
+      this.rain.visible = (g.clock.rain > 0 || this.storm) && !(this.under || g.under);
       if (this.rain.visible) {
         const p = this.rain.geometry.attributes.position as THREE.BufferAttribute;
         const fall = dt * (this.storm ? 26 : 16);
@@ -1368,8 +1368,11 @@ export class EstuaryScene {
     }
     this.rings.forEach((ring, i) => {
       const r = this.feedback.ripples[i];
-      ring.visible = !!r;
-      if (!r) return;
+      // Walk ripples stay in the water shader. The pale mesh ring sat under the
+      // fisher's feet and read as a grey disc on the sand.
+      const show = !!r && r.strength >= .7;
+      ring.visible = show;
+      if (!r || !show) return;
       ring.position.set(r.x, tide + .03, r.z);
       const s = .4 + r.age * 1.6 * r.strength;
       ring.scale.setScalar(s);

@@ -32,6 +32,9 @@ describe('time of day lighting', () => {
     expect(lightingFor(18.5, 'clear').label).toBe('sunset');
     expect(lightingFor(22, 'clear').hdri).toBe('night');
     expect(lightingFor(12, 'rain').label).toBe('rain');
+    expect(lightingFor(22, 'rain').label).toBe('night');
+    expect(lightingFor(22, 'storm').label).toBe('night');
+    expect(lightingFor(22, 'rain').hdri).toBe('night');
     expect(lightingFor(12, 'storm').fogFar).toBeLessThan(lightingFor(12, 'clear').fogFar);
     expect(lightingFor(18.5, 'clear').sunColor[0]).toBeGreaterThan(lightingFor(18.5, 'clear').sunColor[2]);
     expect(lightingFor(17.4, 'clear').sunIntensity).toBeGreaterThan(lightingFor(12, 'rain').sunIntensity);

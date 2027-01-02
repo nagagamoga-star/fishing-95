@@ -35,6 +35,8 @@ export function lightingFor(hour: number, weather: Weather | 'storm'): LightRig 
     hour: h, weather, sunElevation: elev, sunAzimuth: ((h - 6) / 12) * Math.PI,
     sunColor, sunIntensity: night ? 0.55 : storm ? 0.28 : rain ? 0.48 : cloud ? 0.85 : dusk || dawn ? 1.85 : 1.7,
     sky, fogNear: storm ? 14 : rain ? 22 : dusk ? 32 : 42, fogFar: storm ? 64 : rain ? 96 : dusk ? 150 : 180,
-    exposure: night ? 1.08 : dusk ? 0.78 : storm ? 0.7 : rain ? 0.8 : 0.88, hdri, label: storm ? 'storm' : rain ? 'rain' : label,
+    exposure: night ? 1.08 : dusk ? 0.78 : storm ? 0.7 : rain ? 0.8 : 0.88, hdri,
+    // Night stays night in rain or storm so the sky does not jump to daytime grey.
+    label: night ? 'night' : storm ? 'storm' : rain ? 'rain' : label,
   };
 }
