@@ -1,6 +1,6 @@
 /** Visible fish agents: boids + utility minds + senses. Bites come from interest, not a catch table. */
 import { activity, type Clock } from './clock';
-import { clamp, hypot2 } from './math';
+import { clamp, hypot2, wrapAngle } from './math';
 import type { Rng } from './rng';
 import { KINDS, type Fish, type Kind, type Mind, type Tech } from './species';
 import { coverNear, depthAt, ground, waterY } from './terrain';
@@ -11,6 +11,8 @@ export interface Lure {
 export interface Senses {
   noiseX: number; noiseZ: number; noise: number;
   shadowX: number; shadowZ: number; shadow: number;
+  /** Phase 6 bounded weather/bait bite-interest modifier (0.90..1.14). */
+  biteModifier?: number;
 }
 
 const trait = (rng: Rng) => .75 + rng() * .5;
@@ -62,6 +64,7 @@ export function makeFish(id: number, kind: Kind, x: number, z: number, tide: num
     id, kind, x, y, z, vx: 0, vz: 0, yaw: rng() * Math.PI * 2, mind: kind.school ? 'school' : 'roam',
     hunger: .4 + rng() * .5, fear: 0, interest: 0, homeX: x, homeZ: z,
     fire: trait(rng), grit: trait(rng), cunning: trait(rng), flash: trait(rng), alive: true,
+    turnRate: 0, swimPhase: rng() * Math.PI * 2,
   };
 }
 
@@ -77,7 +80,7 @@ function nearest(fish: Fish[], self: Fish, pred: (o: Fish) => boolean, range: nu
 
 export function stepFish(fish: Fish[], dt: number, clock: Clock, lure: Lure | null, senses: Senses, rng: Rng): { strike?: Fish; boil?: { x: number; z: number } } {
   const tide = clock.tide;
-  const act = activity(clock);
+  const act = activity(clock) * (senses.biteModifier ?? 1);
   let strike: Fish | undefined;
   let boil: { x: number; z: number } | undefined;
 
@@ -112,9 +115,14 @@ export function stepFish(fish: Fish[], dt: number, clock: Clock, lure: Lure | nu
         prey.alive = false; a.hunger = 0; boil = { x: a.x, z: a.z };
       }
     } else if (a.kind.territorial && coverNear(a.x, a.z) > .3) {
-      mind = 'hide'; pace = .4;
+      // Hold station in the drain/root cover, nose into the tide flow,
+      // finning against it instead of wandering off the structure.
+      mind = 'hide'; pace = .42;
+      tx = a.homeX - clock.flow * 1.4; tz = a.homeZ;
     } else if (a.kind.role === 'forager' && a.hunger > .55) {
       mind = 'feed'; pace = .35;
+      tx = a.homeX + Math.sin(a.swimPhase * .35 + a.id) * 1.6 - clock.flow;
+      tz = a.homeZ + Math.cos(a.swimPhase * .29 + a.id * 1.7) * 1.6;
     } else if (act < .55) {
       mind = 'rest'; pace = .2;
     }
@@ -145,16 +153,30 @@ export function stepFish(fish: Fish[], dt: number, clock: Clock, lure: Lure | nu
       const depthOk = 1 - Math.min(1, Math.abs(lure.depth - a.kind.depth) * .7);
       if (liked && gap < sense && depthOk > .2) {
         a.interest += dt * lure.action * depthOk * act * (.45 + a.hunger) * .85 / a.cunning;
-        if (a.interest > .28) { mind = 'investigate'; tx = lure.x; tz = lure.z; pace = 1.05; }
+        if (a.interest > .28) {
+          mind = 'investigate'; pace = 1.05;
+          // Circle the lure at a cautious offset that tightens as interest
+          // builds, so approach/nibble reads as inspection, not a beeline.
+          const orbit = clamp(2.4 - a.interest * 1.5, .55, 2.4);
+          const oa = a.swimPhase * .22 + a.id * 2.39;
+          tx = lure.x + Math.cos(oa) * orbit; tz = lure.z + Math.sin(oa) * orbit;
+          if (a.interest > .82) { tx = lure.x; tz = lure.z; pace = 1.3; }
+        }
         if (a.interest > 1 && gap < 1.7) { a.interest = 0; a.hunger = 0; strike = a; }
       } else a.interest = Math.max(0, a.interest - dt * .25);
     } else a.interest = Math.max(0, a.interest - dt * .22);
 
     a.mind = mind;
-    const speed = a.kind.speed * pace;
+    // Burst-and-coast: predators and fleeing fish surge then glide;
+    // schoolers pulse gently. Flathead rest still, then ambush-burst.
+    const burst = mind === 'flee' || mind === 'hunt' ? 1
+      : a.kind.name === 'Flathead' && mind !== 'investigate' ? (Math.sin(a.swimPhase * .5 + a.id) > .86 ? 1.5 : .12)
+      : .82 + .28 * Math.sin(a.swimPhase * .6 + a.id * 1.31);
+    const speed = a.kind.speed * pace * burst;
     const dx = tx - a.x, dz = tz - a.z, d = hypot2(dx, dz) || 1;
-    a.vx += ((dx / d) * Math.min(speed, d) - a.vx) * Math.min(1, dt * 2.2);
-    a.vz += ((dz / d) * Math.min(speed, d) - a.vz) * Math.min(1, dt * 2.2);
+    const accel = mind === 'flee' || mind === 'hunt' ? 4.2 : 2.4;
+    a.vx += ((dx / d) * Math.min(speed, d) - a.vx) * Math.min(1, dt * accel);
+    a.vz += ((dz / d) * Math.min(speed, d) - a.vz) * Math.min(1, dt * accel);
     a.x += a.vx * dt; a.z += a.vz * dt;
     /* stay in water that fits */
     for (let k = 0; k < 3 && depthAt(a.x, a.z, tide) < .2; k++) {
@@ -162,9 +184,22 @@ export function stepFish(fish: Fish[], dt: number, clock: Clock, lure: Lure | nu
     }
     const bed = ground(a.x, a.z);
     const surface = waterY(tide) - .12;
-    const wantY = clamp(surface - a.kind.depth * .35, bed + .12, surface);
+    // Flathead settle onto the sand; others hold their depth band.
+    const wantY = a.kind.name === 'Flathead' && mind !== 'investigate' && mind !== 'flee'
+      ? clamp(bed + .1, bed + .08, surface)
+      : clamp(surface - a.kind.depth * .35, bed + .12, surface);
     a.y += (wantY - a.y) * Math.min(1, dt * 2);
-    if (hypot2(a.vx, a.vz) > .05) a.yaw = Math.atan2(a.vx, a.vz);
+    const swimSpeed = hypot2(a.vx, a.vz);
+    a.swimPhase += dt * (1.2 + swimSpeed * 2.4);
+    if (swimSpeed > .05) {
+      // Turn-rate-limited heading: fish arc into turns (banking reads
+      // from turnRate) instead of snapping yaw to velocity each frame.
+      const wantYaw = Math.atan2(a.vx, a.vz);
+      const maxTurn = (mind === 'flee' ? 3.4 : 2.1) * dt;
+      const delta = clamp(wrapAngle(wantYaw - a.yaw), -maxTurn, maxTurn);
+      a.yaw += delta;
+      a.turnRate += ((dt > 0 ? delta / dt : 0) - a.turnRate) * Math.min(1, dt * 6);
+    } else a.turnRate *= Math.max(0, 1 - dt * 4);
   }
 
   /* respawn eaten bait so the estuary stays alive */

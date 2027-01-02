@@ -12,6 +12,7 @@ import { clamp, wrapAngle } from './sim/math';
 import { KINDS } from './sim/species';
 import { LANDMARKS, WORLD, depthAt } from './sim/terrain';
 import { parseQuality, type QualityName } from './render/quality';
+import type { FeedbackSettings } from './feedback';
 
 export const SALTWAKE_SAVE_KEY = 'saltwake-adventure-save-v1';
 export const SALTWAKE_SAVE_VERSION = 1;
@@ -33,6 +34,7 @@ export interface SaltwakeSave {
   kayak: { x: number; z: number; yaw: number };
   clock: { hour: number; weather: Weather; weatherT: number; turbidity: number };
   quality: QualityName | null;
+  feedback: FeedbackSettings;
 }
 
 export type SaveLoadStatus = 'new' | 'loaded' | 'recovered' | 'unavailable' | 'unsupported';
@@ -170,6 +172,7 @@ export function migrateSaltwakeSave(value: unknown): SaltwakeSave | null {
   for (const entry of journal) {
     if (SPECIES.has(entry.name) && !discoveredSpecies.includes(entry.name)) discoveredSpecies.push(entry.name);
   }
+  const feedbackRaw = record(raw.feedback);
   const weather = typeof clockRaw.weather === 'string' && WEATHERS.has(clockRaw.weather as Weather)
     ? clockRaw.weather as Weather
     : 'clear';
@@ -210,6 +213,7 @@ export function migrateSaltwakeSave(value: unknown): SaltwakeSave | null {
       turbidity: clamp(finite(clockRaw.turbidity, .28), .1, .8),
     },
     quality: parseQuality(typeof raw.quality === 'string' ? raw.quality : null),
+    feedback: { haptics: feedbackRaw.haptics !== false, voice: feedbackRaw.voice !== false, ambience: feedbackRaw.ambience !== false },
   };
 }
 
@@ -217,6 +221,7 @@ export function snapshotSaltwakeSave(
   game: AdventureGame,
   quality: QualityName | null,
   savedAt = Date.now(),
+  feedback: FeedbackSettings = { haptics: true, voice: true, ambience: true },
 ): SaltwakeSave {
   const journal = game.journal.slice(0, MAX_JOURNAL).map((e) => ({ ...e }));
   const discoveredLocations = [...new Set(['saltwake', ...game.discoveredLocations, game.location.id])]
@@ -247,6 +252,7 @@ export function snapshotSaltwakeSave(
       turbidity: game.clock.turbidity,
     },
     quality,
+    feedback: { ...feedback },
   };
 }
 

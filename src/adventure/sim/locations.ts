@@ -104,7 +104,7 @@ export const LOCATIONS: FishingLocation[] = [
     ],
     image: null, imageCredit: 'Illustrated card — no verified open photo found for the weir bank.',
     waterTint: 0xe4f0d8,
-    visual: { vegetation: 'none', groundTint: 0xcfe0b8, backdrop: 'weir', showJetty: false, showMara: false, showKayak: false, showEstuaryDetail: false },
+    visual: { vegetation: 'grass', groundTint: 0xcfe0b8, backdrop: 'weir', showJetty: false, showMara: false, showKayak: false, showEstuaryDetail: false },
   },
   {
     id: 'balgal', name: 'Balgal Beach', style: 'beach',
@@ -121,7 +121,7 @@ export const LOCATIONS: FishingLocation[] = [
     image: 'balgal-beach.jpg',
     imageCredit: 'Balgal Beach — Infotechmonkey, CC BY-SA 3.0 (Wikimedia Commons), resized.',
     waterTint: 0xd6f4e8,
-    visual: { vegetation: 'none', groundTint: 0xf2e3c2, backdrop: 'beach', showJetty: false, showMara: false, showKayak: false, showEstuaryDetail: false },
+    visual: { vegetation: 'sparse', groundTint: 0xf2e3c2, backdrop: 'beach', showJetty: false, showMara: false, showKayak: false, showEstuaryDetail: false },
   },
   {
     id: 'bushland', name: 'Bushland Beach', style: 'beach',
@@ -137,7 +137,7 @@ export const LOCATIONS: FishingLocation[] = [
     ],
     image: null, imageCredit: 'Illustrated card — no verified open photo found for Bushland Beach.',
     waterTint: 0xe8f2dc,
-    visual: { vegetation: 'none', groundTint: 0xe9dfc8, backdrop: 'beach', showJetty: false, showMara: false, showKayak: false, showEstuaryDetail: false },
+    visual: { vegetation: 'sparse', groundTint: 0xe9dfc8, backdrop: 'beach', showJetty: false, showMara: false, showKayak: false, showEstuaryDetail: false },
   },
   {
     id: 'ross-creek-wall', name: 'Ross Creek rock wall (near Breakwater Marina)', style: 'breakwater',
@@ -154,7 +154,7 @@ export const LOCATIONS: FishingLocation[] = [
     ],
     image: null, imageCredit: 'Illustrated card — no verified open photo found for the Ross Creek wall.',
     waterTint: 0xd0e6f2,
-    visual: { vegetation: 'none', groundTint: 0xcfd4d2, backdrop: 'marina', showJetty: false, showMara: false, showKayak: false, showEstuaryDetail: false, standY: .55 },
+    visual: { vegetation: 'sparse', groundTint: 0xcfd4d2, backdrop: 'marina', showJetty: false, showMara: false, showKayak: false, showEstuaryDetail: false, standY: .55 },
   },
 ];
 

@@ -28,6 +28,8 @@ export interface LightRig {
   rainOpacity: number;
   rainColor: Rgb;
   environmentIntensity: number;
+  shadowIntensity: number;
+  contactOpacity: number;
   gradeNight: number;
   gradeWarm: number;
   underBackground: Rgb;
@@ -82,8 +84,8 @@ export function lightingFor(hour: number, weather: Weather | 'storm'): LightRig 
   // while keeping sky, fog and clouds genuinely dark.
   const daySunColor: Rgb = warmBase ? [1, 0.52, 0.22] : [1, 0.93, 0.76];
   const daySky: Rgb = evening ? [0.86, 0.38, 0.16] : morning ? [0.70, 0.42, 0.32] : storm ? [0.10, 0.12, 0.14] : rain ? [0.28, 0.32, 0.34] : [0.28, 0.52, 0.78];
-  const daySunIntensity = storm ? 0.28 : rain ? 0.48 : cloud ? 0.85 : warmBase ? 1.85 : 1.7;
-  const dayExposure = evening ? 0.78 : storm ? 0.7 : rain ? 0.8 : 0.88;
+  const daySunIntensity = storm ? 0.30 : rain ? 0.52 : cloud ? 0.95 : warmBase ? 2.15 : 2.05;
+  const dayExposure = evening ? 0.80 : storm ? 0.72 : rain ? 0.82 : 0.84;
   const dayFogNear = storm ? 14 : rain ? 22 : evening ? 32 : 42;
   const dayFogFar = storm ? 64 : rain ? 96 : evening ? 150 : 180;
 
@@ -111,7 +113,7 @@ export function lightingFor(hour: number, weather: Weather | 'storm'): LightRig 
   const dayCloudColor: Rgb = [0.93, 0.94, 0.95];
   const nightCloudColor: Rgb = storm ? [0.07, 0.09, 0.13] : rain ? [0.10, 0.13, 0.19] : [0.16, 0.20, 0.28];
 
-  const dayHemiIntensity = storm ? 0.32 : rain ? 0.42 : 0.48 + clamp01(elev * 1.7 + 0.12) * (cloud ? 0.72 : 1) * 0.28;
+  const dayHemiIntensity = storm ? 0.30 : rain ? 0.40 : 0.34 + clamp01(elev * 1.7 + 0.12) * (cloud ? 0.72 : 1) * 0.22;
   const nightHemiIntensity = storm ? 0.58 : rain ? 0.66 : 0.74;
 
   return {
@@ -130,8 +132,8 @@ export function lightingFor(hour: number, weather: Weather | 'storm'): LightRig 
     label: night ? 'night' : storm ? 'storm' : rain ? 'rain' : label,
     nightAmount,
     hemiIntensity: lerp(dayHemiIntensity, nightHemiIntensity, nightAmount),
-    hemiSky: mixRgb(dayHaze, [0.34, 0.44, 0.64], nightAmount),
-    hemiGround: mixRgb([0.42, 0.35, 0.23], [0.10, 0.13, 0.10], nightAmount),
+    hemiSky: mixRgb(warmBase ? [0.36, 0.38, 0.58] : rain || storm ? [0.42, 0.47, 0.52] : [0.45, 0.62, 0.85], [0.34, 0.44, 0.64], nightAmount),
+    hemiGround: mixRgb(warmBase ? [0.30, 0.24, 0.20] : [0.52, 0.44, 0.30], [0.10, 0.13, 0.10], nightAmount),
     fogColor: mixRgb(dayHaze, nightFog, nightAmount),
     skyTop: mixRgb(daySkyTop, nightSkyTop, nightAmount),
     skyHorizon: mixRgb(daySkyHorizon, nightSkyHorizon, nightAmount),
@@ -139,7 +141,9 @@ export function lightingFor(hour: number, weather: Weather | 'storm'): LightRig 
     cloudColor: mixRgb(dayCloudColor, nightCloudColor, nightAmount),
     rainOpacity: storm ? lerp(0.48, 0.42, nightAmount) : rain ? lerp(0.42, 0.28, nightAmount) : 0,
     rainColor: mixRgb([0.78, 0.86, 0.90], [0.45, 0.56, 0.72], nightAmount),
-    environmentIntensity: lerp(storm || rain ? 0.22 : 0.26, 0.20, nightAmount),
+    environmentIntensity: lerp(storm || rain ? 0.24 : warmBase ? 0.30 : 0.32, 0.22, nightAmount),
+    shadowIntensity: lerp(storm ? 0.35 : rain ? 0.45 : cloud ? 0.55 : warmBase ? 0.88 : 0.82, 0.45, nightAmount),
+    contactOpacity: lerp(storm || rain ? 0.34 : 0.52, 0.30, nightAmount),
     gradeNight: 0.30 * nightAmount,
     gradeWarm: lerp(warmBase ? 0.28 : rain || storm ? 0 : 0.04, 0, nightAmount),
     underBackground: mixRgb([0.086, 0.243, 0.259], [0.027, 0.114, 0.141], nightAmount),
