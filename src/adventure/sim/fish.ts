@@ -17,14 +17,34 @@ const trait = (rng: Rng) => .75 + rng() * .5;
 
 export function spawnShoal(rng: Rng, tide: number): Fish[] {
   const list: { name: string; n: number; x: number; z: number }[] = [
-    { name: 'Minnow', n: 18, x: 4, z: 10 },
-    { name: 'Bream', n: 8, x: -10, z: 6 },
+    { name: 'Minnow', n: 12, x: 4, z: 10 },
+    // Bait schools in the jetty shade, bream holding around the piles,
+    // a flathead on the sand beside the deck, a barra patrolling the end.
+    // No jack here: Mara's quest fish stays at the east drain.
+    { name: 'Minnow', n: 6, x: -10.6, z: 2 },
+    { name: 'Bream', n: 8, x: -11.2, z: 2.5 },
     { name: 'Flathead', n: 3, x: 8, z: 14 },
+    { name: 'Flathead', n: 1, x: -9.5, z: -1 },
     { name: 'Barramundi', n: 3, x: -4, z: -4 },
+    { name: 'Barramundi', n: 1, x: -14.5, z: -4.5 },
     { name: 'Mangrove Jack', n: 3, x: 22, z: -18 },
   ];
   const fish: Fish[] = [];
   let id = 1;
+  for (const g of list) {
+    const kind = KINDS[g.name]!;
+    for (let i = 0; i < g.n; i++) {
+      const x = g.x + (rng() - .5) * (kind.school ? 8 : 10);
+      const z = g.z + (rng() - .5) * (kind.school ? 8 : 10);
+      fish.push(makeFish(id++, kind, x, z, tide, rng));
+    }
+  }
+  return fish;
+}
+
+export function spawnFromTable(list: { name: string; n: number; x: number; z: number }[], rng: Rng, tide: number, idStart = 1000): Fish[] {
+  const fish: Fish[] = [];
+  let id = idStart;
   for (const g of list) {
     const kind = KINDS[g.name]!;
     for (let i = 0; i < g.n; i++) {
@@ -66,10 +86,13 @@ export function stepFish(fish: Fish[], dt: number, clock: Clock, lure: Lure | nu
     a.hunger = clamp(a.hunger + dt * .04 * act, 0, 1);
     a.fear = Math.max(0, a.fear - dt * .18);
 
+    // Fear is a rate per second. Adding it per frame saturated every fish
+    // near a splash or shadow to 1.6 within a few frames at any frame rate,
+    // so the lure was worked through fleeing fish for seconds afterwards.
     const noiseD = hypot2(a.x - senses.noiseX, a.z - senses.noiseZ);
-    if (senses.noise > 0 && noiseD < 9) a.fear = clamp(a.fear + senses.noise * (1 - noiseD / 9) * a.cunning, 0, 1.6);
+    if (senses.noise > 0 && noiseD < 9) a.fear = clamp(a.fear + dt * 4 * senses.noise * (1 - noiseD / 9) * a.cunning, 0, 1.6);
     const shD = hypot2(a.x - senses.shadowX, a.z - senses.shadowZ);
-    if (senses.shadow > 0 && shD < 5.5) a.fear = clamp(a.fear + senses.shadow * (1 - shD / 5.5) * .8, 0, 1.6);
+    if (senses.shadow > 0 && shD < 5.5) a.fear = clamp(a.fear + dt * 3 * senses.shadow * (1 - shD / 5.5) * .8, 0, 1.6);
 
     const prey = a.kind.role === 'predator' && a.hunger > .45
       ? nearest(fish, a, (o) => o.kind.role === 'bait' && o.kind.size < a.kind.size * .5, 9) : undefined;

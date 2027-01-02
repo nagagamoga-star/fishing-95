@@ -4,7 +4,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1814; fon
 #app, #view { position: absolute; inset: 0; }
 #estuary { display: block; width: 100%; height: 100%; touch-action: none; }
 #hud { position: absolute; inset: 0; pointer-events: none; }
-#hud button, #hud input, #hud select, #hud .stick, #hud .look, #hud .catch, #hud .q { pointer-events: auto; }
+#hud button, #hud input, #hud select, #hud .stick, #hud .look, #hud .catch, #hud .q, #hud .save-panel { pointer-events: auto; }
 .glass { background: rgba(16, 28, 24, .42); backdrop-filter: blur(10px); border: 1px solid rgba(244, 239, 228, .18); border-radius: 14px; }
 .top { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 10px; font-size: 13px; }
 .meters { display: flex; gap: 10px; opacity: .9; }
@@ -15,7 +15,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1814; fon
 .fight label { display: block; margin: 4px 0; }
 .fight i { display: inline-block; height: 10px; width: 40%; background: #d8efe8; border-radius: 6px; }
 .fight input { width: 60%; }
-.catch { position: absolute; left: 16px; right: 16px; bottom: 168px; top: auto; background: rgba(20, 36, 30, .72); padding: 12px; border-radius: 14px; text-align: center; font-size: 16px; }
+.catch { position: absolute; left: 16px; right: 16px; bottom: 168px; top: auto; background: rgba(20, 36, 30, .78); padding: 12px; border-radius: 14px; text-align: center; font-size: 15px; max-height: 52vh; overflow: auto; }
+.catch img { width: min(320px, 100%); aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; display: block; margin: 0 auto 8px; background: #2b7793; }
 .stick { position: absolute; left: 16px; bottom: 22px; width: 112px; height: 112px; border-radius: 50%; background: rgba(16, 28, 24, .45); border: 2px solid #f4efe455; }
 .stick b { position: absolute; left: 36px; top: 36px; width: 40px; height: 40px; border-radius: 50%; background: #f4efe4cc; }
 .look { position: absolute; right: 0; top: 110px; bottom: 170px; width: 42%; }
@@ -47,3 +48,24 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1814; fon
   .compass { bottom: 132px; left: 18px; }
   .prompt { bottom: 168px; }
 }
+
+.places { position: absolute; inset: 56px 12px 12px; overflow: auto; background: rgba(16, 28, 24, .92); border-radius: 16px; padding: 16px; pointer-events: auto; z-index: 5; }
+.places h2 { margin: 0 0 4px; font-size: 20px; }
+.places-note { opacity: .85; margin: 0 0 12px; }
+.place-card { background: rgba(255,255,255,.06); border-radius: 12px; padding: 12px; margin: 0 0 12px; }
+.place-card img, .place-illustrated { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; display: block; }
+.place-illustrated { display: flex; align-items: center; justify-content: center; text-transform: capitalize; font-size: 22px; letter-spacing: .08em; background: linear-gradient(160deg, #2b6a7a, #173d33); color: #f4efe4; }
+.place-card h3 { margin: 10px 0 4px; font-size: 17px; }
+.place-card p { margin: 4px 0; font-size: 14px; line-height: 1.35; }
+.place-credit { opacity: .65; font-size: 12px !important; }
+.place-card button, #places-close { margin-top: 8px; padding: 10px 16px; border-radius: 10px; border: 0; background: #e0a100; color: #1c1a12; font-weight: 700; }
+
+.save-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(30rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; background: rgba(16, 28, 24, .96); border: 1px solid rgba(244,239,228,.28); border-radius: 16px; padding: 18px; z-index: 6; box-shadow: 0 18px 48px rgba(0,0,0,.45); }
+.save-panel h2 { margin: 0 0 8px; font-size: 20px; }
+.save-panel p { margin: 8px 0; font-size: 15px; line-height: 1.45; }
+#save-status { font-weight: 700; color: #ffe1a1; }
+.save-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.save-actions button { min-height: 48px; padding: 11px 16px; border-radius: 12px; border: 1px solid rgba(244,239,228,.35); background: #e0a100; color: #1c1a12; font-weight: 800; font-size: 15px; }
+.save-actions button.danger { background: #8f2f26; color: #fff7ed; }
+.save-confirm { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(244,239,228,.22); }
+.save-panel button:focus-visible, .btns button:focus-visible, .places button:focus-visible { outline: 3px solid #fff6d8; outline-offset: 2px; }

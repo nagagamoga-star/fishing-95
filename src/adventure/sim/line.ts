@@ -28,12 +28,20 @@ export function stepFight(f: Fight, input: FightInput, dt: number, rng: () => nu
   const pull = f.kind.pull * (f.kg / f.kind.kg) ** .7 * f.fire * (run ? 1.35 : .75) * (.4 + .6 * f.stamina);
   const want = pull * (input.reel ? 1.2 : .8) + (f.jumping ? pull * .45 : 0);
   f.tension = Math.min(want, f.drag);
-  if (want > f.drag) f.dist += (1.1 + f.kind.speed * .25) * dt;
-  else if (input.reel) f.dist -= (1.6 + (1 - f.stamina)) * dt;
-  if (run && want > f.drag * .9) f.dist += f.kind.speed * .35 * dt;
+  if (want > f.drag) {
+    // A fresh fish runs; a tired one cannot keep taking line at full pace,
+    // and winding still closes some distance. Before, stamina hit zero at
+    // ~20 s with the fish 43 m out and the rest was a minute-long winch.
+    f.dist += (1.1 + f.kind.speed * .25) * (.35 + .65 * f.stamina) * dt;
+    if (input.reel) f.dist -= (.55 + (1 - f.stamina) * 1.15) * dt;
+  } else if (input.reel) f.dist -= (1.6 + (1 - f.stamina)) * dt;
+  if (run && want > f.drag * .9) f.dist += f.kind.speed * .35 * (.3 + .7 * f.stamina) * dt;
   f.dist = Math.max(1.4, f.dist);
 
-  if (f.tension > .25) f.stamina -= dt * (f.tension / Math.max(f.kind.pull, .2)) * .08 / f.grit;
+  // Drain on tension against the line limit as well as against the fish's
+  // pull: drag caps tension, so a big fish otherwise tired slower than a
+  // bream and barramundi fights ran past 100 seconds.
+  if (f.tension > .25) f.stamina -= dt * Math.max((f.tension / Math.max(f.kind.pull, .2)) * .08, (f.tension / f.limit) * .11) / f.grit;
   else f.stamina += dt * .03;
   f.stamina = clamp(f.stamina, 0, 1);
 

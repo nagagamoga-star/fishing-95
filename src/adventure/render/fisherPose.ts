@@ -32,6 +32,25 @@ const smooth = (n: number) => {
 const easeOut = (n: number) => 1 - Math.pow(1 - clamp01(n), 3);
 
 /**
+ * Kayak grip spread. The authored paddle clip brings both hands together at
+ * the chest (about 0.13 m apart), so the shaft reads as held at one point.
+ * These bounded offsets open the elbows and straighten the forearms a little;
+ * the paddle follows the hands, so grip contact is preserved. `phase` is
+ * 0..1 through the looping kayak clip.
+ */
+export function kayakStrokeOffsets(phase: number): FisherPose['offsets'] {
+  const swing = Math.sin(phase * Math.PI * 2);
+  return {
+    spine: [0, 0.07 * swing, 0],
+    chest: [0, 0.05 * swing, 0],
+    'upper.L': [-0.12 * swing, 0, 0.38],
+    'upper.R': [0.12 * swing, 0, -0.38],
+    'fore.L': [0.18, 0, 0.14],
+    'fore.R': [0.18, 0, -0.14],
+  };
+}
+
+/**
  * Pose intent for the two actions that used to read as idle.
  *
  * The authored cast clip contains the whole throw. Looping it while the
