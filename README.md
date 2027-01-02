@@ -129,3 +129,35 @@ Island Bay drawn in real 3D with Three.js, on the same rules as the main game. I
 ## Saltwake adventure prototype
 
 The classic Windows 95 game is unchanged. A separate playable prototype of the fishing adventure lives at `/adventure/` after `npm run build`. Walk Saltwake Estuary, take the kayak, look under the water, cast, fight, and fill a journal. Vision and research: `docs/vision/`. Code: `src/adventure/`. Local play: `npm run dev:adventure`.
+
+### Saltwake build
+
+Required tools: Node 22, npm, and a browser for `npm run e2e` (`npx playwright install chromium`). The adventure zip is written in Node; a system `zip` binary is not required. Blender is only needed to regenerate models, not to build the game.
+
+```
+npm ci
+npm test
+npm run build
+npm run preview
+```
+
+`npm run build` typechecks, rebuilds the classic `index.html`, the 3D bay, and `dist/adventure/`, writes `dist-single/saltwake-adventure.zip`, then checks that the adventure page and required models and WebP textures are present. CI runs the same check and fails if any of those files are missing.
+
+Texture compression, when regenerating art:
+
+```
+python3 scripts/compress-adventure-assets.py
+```
+
+That needs Python 3 and Pillow. Phones load `assets/tex/phone/*.webp`. Desktop loads `assets/tex/*.webp`. The JPEG and PNG originals are not shipped; restore them from git history before regenerating WebP files.
+
+Model compression, when regenerating GLBs:
+
+```
+npm install --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
+node scripts/compress-adventure-models.mjs
+```
+
+The playable build already ships the compressed models. `npm run build` does not need gltf-transform.
+
+HDRIs can be halved for download size with `python3 scripts/downsample-hdri.py`. Blender is only needed to regenerate models.

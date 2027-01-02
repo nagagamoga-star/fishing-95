@@ -63,6 +63,28 @@ def inflate(obj, amount):
     return obj
 
 
+def relax(obj, iterations=6, strength=0.4):
+    """Smooth only the cut hem so the garment edge is a curve, not a torn stair-step."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    for _ in range(iterations):
+        offsets = {}
+        for v in bm.verts:
+            if not v.is_boundary:
+                continue
+            nbrs = [e.other_vert(v) for e in v.link_edges if e.is_boundary]
+            if len(nbrs) < 2:
+                continue
+            acc = nbrs[0].co + nbrs[1].co
+            offsets[v] = ((acc * 0.5) - v.co) * strength
+        for v, delta in offsets.items():
+            v.co += delta
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+    return obj
+
+
 def world_center(obj):
     corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
     acc = Vector((0, 0, 0))
@@ -115,9 +137,11 @@ def import_human():
 def garment(body, name, material, keep, thickness, grow):
     piece = duplicate(body, name)
     delete_faces(piece, keep)
+    relax(piece)
     inflate(piece, grow)
     sw.assign(piece, material)
     solidify(piece, thickness)
+    relax(piece, iterations=14, strength=0.42)
     return piece
 
 
@@ -144,18 +168,21 @@ def build_fisher():
         sw.assign(t, tooth)
 
     def shirt_keep(c):
-        torso = 0.98 < c.z < 1.46 and abs(c.x) < 0.20
-        sleeve = abs(c.x) > 0.16 and 1.12 < c.z < 1.46
+        torso = 0.92 < c.z < 1.42 and abs(c.x) < 0.20
+        sleeve = abs(c.x) > 0.15 and 1.14 < c.z < 1.42 and abs(c.y) < 0.12
         return torso or sleeve
 
     def shorts_keep(c):
-        return 0.62 < c.z < 1.02 and abs(c.x) < 0.20 and c.y < 0.16
+        return 0.60 < c.z < 1.02 and abs(c.x) < 0.195 and c.y < 0.15
 
     def shoe_keep(c):
-        return c.z < 0.075
+        return c.z < 0.078
 
     def vest_keep(c):
-        return 1.12 < c.z < 1.45 and abs(c.x) < 0.18
+        # Open fishing vest over the shirt. Keep it off the arms so the shoulder seam stays clean.
+        chest = 1.06 < c.z < 1.44 and abs(c.x) < 0.168
+        armhole = abs(c.x) > 0.13 and c.z > 1.32
+        return chest and not armhole
 
     shirt_obj = garment(body, "shirtmesh", shirt, shirt_keep, 0.012, 0.008)
     shorts_obj = garment(body, "shortmesh", shorts, shorts_keep, 0.010, 0.007)
@@ -235,65 +262,189 @@ def build_fisher():
         pb[name].keyframe_insert("rotation_euler", frame=frame)
 
     arm.animation_data_create()
+
+    def arms_down(frame, swing=0.0, hold=True):
+        # MakeHuman rest is a T-pose. Every clip keys both arms on every frame
+        # so a missing key cannot interpolate back to the rest pose.
+        # Hold pose keeps the right hand at the rod grip and the left hand near the reel.
+        if hold:
+            # Left hand comes across to the reel. Right hand stays on the grip.
+            key_rot(frame, "upper.L", (-0.62 + swing * 0.12, 0.42, 0.48))
+            key_rot(frame, "upper.R", (-0.72 - swing * 0.08, -0.08, -0.28))
+            key_rot(frame, "fore.L", (-1.18, 0.18, 0.06))
+            key_rot(frame, "fore.R", (-0.72, 0.0, 0.0))
+            key_rot(frame, "hand.L", (0.12, 0.08, 0.0))
+            key_rot(frame, "hand.R", (0.18, 0.12, 0.0))
+        else:
+            key_rot(frame, "upper.L", (0.08 + swing, 0.05, 1.22))
+            key_rot(frame, "upper.R", (0.10 - swing, -0.04, -1.18))
+            key_rot(frame, "fore.L", (0.22, 0.0, 0.08))
+            key_rot(frame, "fore.R", (0.18, 0.0, -0.06))
+            key_rot(frame, "hand.L", (0.04, 0.0, 0.0))
+            key_rot(frame, "hand.R", (0.12, 0.0, 0.0))
+
+    def plant_feet(frame):
+        key_rot(frame, "thigh.L", (0.04, 0.0, 0.02))
+        key_rot(frame, "thigh.R", (0.02, 0.0, -0.02))
+        key_rot(frame, "shin.L", (0.05, 0.0, 0.0))
+        key_rot(frame, "shin.R", (0.05, 0.0, 0.0))
+        key_rot(frame, "foot.L", (0.0, 0.0, 0.0))
+        key_rot(frame, "foot.R", (0.0, 0.0, 0.0))
+
     idle = bpy.data.actions.new("idle")
     arm.animation_data.action = idle
-    for f, breath in ((1, 0.0), (20, 0.025), (40, 0.0)):
-        key_rot(f, "spine", (breath, 0, 0))
-        key_rot(f, "head", (0, 0.02 if f == 20 else 0, 0))
+    for f, breath in ((1, 0.0), (16, 0.045), (32, 0.0), (48, -0.02)):
+        key_rot(f, "spine", (breath, 0.02 if f == 16 else 0, 0))
+        key_rot(f, "chest", (breath * 0.4, 0, 0))
+        key_rot(f, "head", (0.02 if f == 32 else 0, 0.05 if f == 16 else -0.03 if f == 48 else 0, 0))
+        arms_down(f, 0.03 if f == 16 else 0.0, hold=True)
+        plant_feet(f)
+        key_rot(f, "thigh.L", (0.05, 0.0, 0.03))
+        key_rot(f, "thigh.R", (0.03, 0.0, -0.03))
     idle.use_fake_user = True
 
     walk = bpy.data.actions.new("walk")
     arm.animation_data.action = walk
-    for f, s in ((1, 1), (10, -1), (20, 1)):
-        key_rot(f, "thigh.L", (0.42 * s, 0, 0))
-        key_rot(f, "thigh.R", (-0.42 * s, 0, 0))
-        key_rot(f, "shin.L", (0.22 if s < 0 else 0.04, 0, 0))
-        key_rot(f, "shin.R", (0.22 if s > 0 else 0.04, 0, 0))
-        key_rot(f, "upper.L", (-0.28 * s, 0, 0))
-        key_rot(f, "upper.R", (0.28 * s, 0, 0))
+    for f, s in ((1, 1), (8, 0), (16, -1), (24, 0), (32, 1)):
+        stride = 0.55 * s
+        key_rot(f, "thigh.L", (stride, 0, 0.02))
+        key_rot(f, "thigh.R", (-stride, 0, -0.02))
+        key_rot(f, "shin.L", (0.48 if s < 0 else 0.08 if s == 0 else 0.04, 0, 0))
+        key_rot(f, "shin.R", (0.48 if s > 0 else 0.08 if s == 0 else 0.04, 0, 0))
+        key_rot(f, "foot.L", (-0.16 if s > 0 else 0.12, 0, 0))
+        key_rot(f, "foot.R", (-0.16 if s < 0 else 0.12, 0, 0))
+        arms_down(f, 0.16 * s, hold=True)
+        key_rot(f, "spine", (0.06, 0.05 * s, 0))
+        key_rot(f, "chest", (0.02, 0.03 * s, 0))
+        key_rot(f, "head", (0.0, -0.04 * s, 0))
     walk.use_fake_user = True
 
     cast = bpy.data.actions.new("cast")
     arm.animation_data.action = cast
-    key_rot(1, "upper.R", (0, 0, 0))
-    key_rot(8, "upper.R", (-1.15, 0.1, 0.2))
-    key_rot(14, "upper.R", (0.55, 0, -0.1))
-    key_rot(20, "upper.R", (0.08, 0, 0))
+    for f in (1, 6, 12, 18, 24):
+        arms_down(f, 0.0, hold=True)
+        plant_feet(f)
+        key_rot(f, "spine", (0.0, 0.0, 0.0))
+    # Load: rod arm rises behind the shoulder.
+    key_rot(6, "upper.R", (-1.85, 0.22, -0.12))
+    key_rot(6, "fore.R", (-0.28, 0.0, 0.0))
+    key_rot(6, "hand.R", (-0.12, 0.08, 0.0))
+    key_rot(6, "upper.L", (-1.05, 0.28, 0.42))
+    key_rot(6, "fore.L", (-0.55, 0.08, 0.0))
+    key_rot(6, "spine", (-0.12, 0.16, 0.0))
+    key_rot(6, "chest", (-0.06, 0.08, 0.0))
+    # Release: arm sweeps forward and down.
+    key_rot(12, "upper.R", (-0.08, -0.12, -0.48))
+    key_rot(12, "fore.R", (-0.42, 0.0, 0.0))
+    key_rot(12, "hand.R", (0.16, 0.06, 0.0))
+    key_rot(12, "upper.L", (-0.22, 0.20, 0.70))
+    key_rot(12, "fore.L", (-0.88, 0.06, 0.0))
+    key_rot(12, "spine", (0.10, -0.08, 0.0))
+    key_rot(18, "upper.R", (-0.55, -0.06, -0.32))
+    key_rot(18, "fore.R", (-0.68, 0.0, 0.0))
+    key_rot(18, "spine", (0.04, 0.0, 0.0))
     cast.use_fake_user = True
 
     reel = bpy.data.actions.new("reel")
     arm.animation_data.action = reel
-    for f, a in ((1, 0.0), (8, 0.32), (16, 0.0)):
-        key_rot(f, "fore.L", (a, 0, 0))
-        key_rot(f, "upper.R", (0.18, 0, 0))
+    for f, a in ((1, 0.0), (6, 0.55), (12, 1.0), (18, 0.45), (24, 0.0)):
+        arms_down(f, 0.0, hold=True)
+        plant_feet(f)
+        # Right hand stays on the grip. Left hand turns the reel in a circle.
+        key_rot(f, "upper.R", (-0.70, -0.08, -0.28))
+        key_rot(f, "fore.R", (-0.74, 0.0, 0.0))
+        key_rot(f, "hand.R", (0.18, 0.12, 0.0))
+        key_rot(f, "upper.L", (-0.58, 0.38 + a * 0.08, 0.42))
+        key_rot(f, "fore.L", (-1.22 + a * 0.28, 0.22, 0.10))
+        key_rot(f, "hand.L", (0.08 + a * 0.55, 0.10, 0.12 * a))
+        key_rot(f, "spine", (0.06, 0.05, 0.0))
     reel.use_fake_user = True
 
     twitch = bpy.data.actions.new("twitch")
     arm.animation_data.action = twitch
-    key_rot(1, "fore.R", (0, 0, 0))
-    key_rot(4, "fore.R", (-0.38, 0, 0))
-    key_rot(8, "fore.R", (0, 0, 0))
+    for f in (1, 3, 6, 10):
+        arms_down(f, 0.0, hold=True)
+        plant_feet(f)
+    key_rot(3, "fore.R", (-0.38, 0.0, 0.0))
+    key_rot(3, "upper.R", (-1.05, -0.10, -0.22))
+    key_rot(3, "hand.R", (-0.18, 0.22, 0.0))
+    key_rot(3, "upper.L", (-0.78, 0.36, 0.44))
+    key_rot(3, "fore.L", (-1.05, 0.12, 0.08))
+    key_rot(3, "spine", (-0.04, 0.06, 0.0))
+    key_rot(6, "upper.R", (-0.48, -0.04, -0.34))
+    key_rot(6, "fore.R", (-0.82, 0.0, 0.0))
+    key_rot(6, "hand.R", (0.10, 0.10, 0.0))
     twitch.use_fake_user = True
 
     talk = bpy.data.actions.new("talk")
     arm.animation_data.action = talk
-    key_rot(1, "head", (0, 0, 0))
-    key_rot(10, "head", (0.08, 0.12, 0))
-    key_rot(20, "head", (0, 0, 0))
+    for f, nod in ((1, 0.0), (8, 0.12), (16, -0.04), (24, 0.0)):
+        arms_down(f, 0.0, hold=True)
+        plant_feet(f)
+        key_rot(f, "head", (nod, 0.22 if f == 8 else -0.08 if f == 16 else 0, 0.04 if f == 8 else 0))
+        key_rot(f, "chest", (0.0, 0.08 if f == 8 else 0, 0))
+    key_rot(8, "upper.L", (-0.18, 0.28, 0.92))
+    key_rot(8, "fore.L", (-0.42, 0.08, 0.04))
+    key_rot(8, "hand.L", (0.16, 0.0, 0.0))
+    key_rot(16, "upper.L", (-0.40, 0.34, 0.62))
+    key_rot(16, "fore.L", (-0.95, 0.10, 0.06))
     talk.use_fake_user = True
+
+    def sit_legs(frame):
+        # Thighs forward and knees bent so the feet stay inside the cockpit,
+        # near the foot braces, instead of reaching past the coaming.
+        key_rot(frame, "thigh.L", (-1.78, 0.05, 0.10))
+        key_rot(frame, "thigh.R", (-1.78, -0.05, -0.10))
+        key_rot(frame, "shin.L", (1.12, 0, 0))
+        key_rot(frame, "shin.R", (1.12, 0, 0))
+        key_rot(frame, "foot.L", (-0.18, 0, 0))
+        key_rot(frame, "foot.R", (-0.18, 0, 0))
+        key_rot(frame, "spine", (0.10, 0, 0))
+        key_rot(frame, "head", (0.04, 0, 0))
+
+    def paddle_arms(frame, swing=0.0):
+        # Both hands come forward onto the paddle shaft.
+        key_rot(frame, "upper.L", (-0.95 + swing, 0.22, 0.55))
+        key_rot(frame, "upper.R", (-0.95 - swing, -0.22, -0.55))
+        key_rot(frame, "fore.L", (-0.85, 0.08, 0.04))
+        key_rot(frame, "fore.R", (-0.85, -0.08, -0.04))
+        key_rot(frame, "hand.L", (0.10, 0.06, 0.0))
+        key_rot(frame, "hand.R", (0.10, -0.06, 0.0))
+
+    kayak_enter = bpy.data.actions.new("kayak_enter")
+    arm.animation_data.action = kayak_enter
+    # Start already stepping down so the first kayak frame is not a standing pose
+    # sunk through the hull. Sit by frame 8 and hold the seated paddle pose.
+    key_rot(1, "thigh.L", (-0.42, 0.02, 0.06))
+    key_rot(1, "thigh.R", (-0.18, -0.02, -0.06))
+    key_rot(1, "shin.L", (0.62, 0, 0))
+    key_rot(1, "shin.R", (0.28, 0, 0))
+    key_rot(1, "foot.L", (-0.12, 0, 0))
+    key_rot(1, "foot.R", (-0.06, 0, 0))
+    key_rot(1, "spine", (0.14, 0.04, 0))
+    key_rot(1, "head", (0.04, 0, 0))
+    key_rot(1, "upper.L", (-0.42, 0.18, 0.78))
+    key_rot(1, "upper.R", (-0.42, -0.18, -0.78))
+    key_rot(1, "fore.L", (-0.48, 0, 0.06))
+    key_rot(1, "fore.R", (-0.48, 0, -0.06))
+    key_rot(1, "hand.L", (0.08, 0, 0))
+    key_rot(1, "hand.R", (0.08, 0, 0))
+    sit_legs(8)
+    paddle_arms(8)
+    sit_legs(16)
+    paddle_arms(16)
+    kayak_enter.use_fake_user = True
 
     kayak_act = bpy.data.actions.new("kayak")
     arm.animation_data.action = kayak_act
-    key_rot(1, "thigh.L", (1.15, 0, 0))
-    key_rot(1, "thigh.R", (1.15, 0, 0))
-    key_rot(1, "spine", (0.12, 0, 0))
-    key_rot(12, "upper.L", (0.35, 0, 0.25))
-    key_rot(12, "upper.R", (-0.35, 0, -0.25))
-    key_rot(24, "upper.L", (-0.35, 0, -0.25))
-    key_rot(24, "upper.R", (0.35, 0, 0.25))
+    for f, s in ((1, 1), (10, -1), (20, 1)):
+        sit_legs(f)
+        paddle_arms(f, 0.22 * s)
+        key_rot(f, "spine", (0.12, 0.05 * s, 0))
     kayak_act.use_fake_user = True
 
     arm.animation_data.action = idle
+    bpy.context.scene.frame_set(1)
     bpy.ops.object.mode_set(mode="OBJECT")
     sw.export("fisher.glb")
 
@@ -319,9 +470,10 @@ def fish_color(kind, co, length):
             band *= 0.55 + 0.45 * min(1.0, side / 0.005)
             band *= 1.0 - min(1.0, abs(up - 0.01) / 0.08) * 0.2
             col = tuple(col[i] * (1 - band * 0.92) + 0.015 * band for i in range(3))
-        # Soft mottling, not a checker.
-        mottle = 0.03 * math.sin(co.y * 28.0 + co.z * 9.0) * math.sin(co.z * 18.0)
-        return tuple(max(0.02, min(1.0, c + mottle)) for c in col)
+        # Fine scale rows, not a checker.
+        scale = 0.045 * math.sin(co.y * 92.0) * math.sin(co.z * 78.0 + co.x * 20.0)
+        mottle = 0.025 * math.sin(co.y * 28.0 + co.z * 9.0) * math.sin(co.z * 18.0)
+        return tuple(max(0.02, min(1.0, c + mottle + scale)) for c in col)
     return r2.fish_color(kind, co, length)
 
 
@@ -392,15 +544,15 @@ def build_fish(kind):
     if kind == "jack":
         sw.fin("dorsal", (0, dorsal_y, back_z + back_h * 0.72), [
             (0, -length * 0.22, 0),
-            (0, -length * 0.18, 0.038),
-            (0, -length * 0.13, 0.092),
-            (0, -length * 0.08, 0.046),
-            (0, -length * 0.03, 0.102),
-            (0, 0.02, 0.050),
-            (0, length * 0.06, 0.084),
-            (0, length * 0.12, 0.040),
+            (0, -length * 0.18, 0.048),
+            (0, -length * 0.13, 0.118),
+            (0, -length * 0.08, 0.058),
+            (0, -length * 0.03, 0.128),
+            (0, 0.02, 0.062),
+            (0, length * 0.06, 0.104),
+            (0, length * 0.12, 0.050),
             (0, length * 0.18, 0),
-        ], fin_m, 0.004)
+        ], fin_m, 0.005)
     elif kind == "barra":
         sw.fin("dorsal", (0, length * 0.02, section(0.55, length)[1] * 0.55), [
             (0, -length * 0.09, 0),
@@ -441,11 +593,15 @@ def build_fish(kind):
     eye_hw, eye_hh, eye_zc = section(eye_t, length)
     eye_y = -length * 0.5 + eye_t * length
     eye_z = eye_zc + eye_hh * 0.22
-    eye_r = 0.018 if kind == "jack" else 0.013 if kind != "minnow" else 0.006
+    eye_r = 0.014 if kind == "jack" else 0.013 if kind != "minnow" else 0.006
     for sign in (1, -1):
-        sw.add_uv_sphere(f"white{sign}", (sign * (eye_hw * 0.92), eye_y, eye_z), (eye_r * 0.28, eye_r * 0.78, eye_r * 0.78), white, 12)
-        sw.add_uv_sphere(f"iris{sign}", (sign * (eye_hw * 0.92 + eye_r * 0.16), eye_y, eye_z), (eye_r * 0.22, eye_r * 0.58, eye_r * 0.58), iris, 12)
-        sw.add_uv_sphere(f"pup{sign}", (sign * (eye_hw * 0.92 + eye_r * 0.28), eye_y, eye_z), (eye_r * 0.12, eye_r * 0.30, eye_r * 0.30), eye, 8)
+        # Jack eye stays small and set into the head. A large white disc reads as a cartoon.
+        white_r = 0.42 if kind == "jack" else 0.78
+        iris_r = 0.34 if kind == "jack" else 0.58
+        pup_r = 0.18 if kind == "jack" else 0.30
+        sw.add_uv_sphere(f"white{sign}", (sign * (eye_hw * 0.96), eye_y, eye_z), (eye_r * 0.18, eye_r * white_r, eye_r * white_r), white, 12)
+        sw.add_uv_sphere(f"iris{sign}", (sign * (eye_hw * 0.98 + eye_r * 0.10), eye_y, eye_z), (eye_r * 0.16, eye_r * iris_r, eye_r * iris_r), iris, 12)
+        sw.add_uv_sphere(f"pup{sign}", (sign * (eye_hw * 1.00 + eye_r * 0.16), eye_y, eye_z), (eye_r * 0.10, eye_r * pup_r, eye_r * pup_r), eye, 8)
         ghw, ghh, gzc = section(0.66, length)
         gill_m = mat("gill", (0.32, 0.08, 0.04) if kind == "jack" else (0.40, 0.42, 0.38), 0.38)
         sw.add_uv_sphere(

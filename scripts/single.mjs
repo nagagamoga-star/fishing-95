@@ -1,5 +1,5 @@
 /** Folds the built JS and CSS into the one self-contained index.html that GitHub Pages serves. */
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 const read = (p) => readFileSync('dist/' + p.replace(/^\.\//, ''), 'utf8');
 let html = readFileSync('dist/index.html', 'utf8'), js = '';
 html = html.replace(/\s*<script type="module" crossorigin src="([^"]+)"><\/script>/, (_, p) => { js = read(p); return ''; });
@@ -10,5 +10,12 @@ html = html.replace('</body>', () => `<script type="module" async>\n${js.replace
 if (!js || /<(script|link)[^>]+(src|href)="(?!data:)/.test(html)) throw new Error('page is not self-contained');
 /* the 3D page loads the same recordings as a file */
 writeFileSync('src/assets/voice/announcer.bin', Buffer.from(voice, 'base64'));
+/* Publish the clip manifest at its source-relative path too. The classic
+ * page inlines it at build time and never fetches it, but the direct URL
+ * assets/voice/announcer.json used to 404 in the production build output.
+ * Note: .github/workflows/pages.yml still has to copy dist/assets into the
+ * Pages site for that URL to resolve live; see HANDOVER Task 12. */
+mkdirSync('dist/assets/voice', { recursive: true });
+copyFileSync('src/assets/voice/announcer.json', 'dist/assets/voice/announcer.json');
 writeFileSync('index.html', html); writeFileSync('dist/index.html', html);
 console.log('index.html', Math.round(html.length / 1024), 'KB');

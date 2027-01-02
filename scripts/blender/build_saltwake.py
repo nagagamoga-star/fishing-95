@@ -443,7 +443,7 @@ def kayak():
         pinch = math.sin(max(0.0, min(1.0, t)) * math.pi) ** 0.62
         rx = 0.04 + 0.28 * pinch
         outer.append(bm.verts.new((math.cos(a) * rx, y, 0.20 + 0.03 * pinch)))
-        inner.append(bm.verts.new((math.cos(a) * 0.15, math.sin(a) * 0.40 + 0.04, 0.205)))
+        inner.append(bm.verts.new((math.cos(a) * 0.17, math.sin(a) * 0.52 + 0.02, 0.205)))
     for s in range(36):
         bm.faces.new((outer[s], outer[(s + 1) % 36], inner[(s + 1) % 36], inner[s]))
     link_mesh("deck", bm, hull_m)
@@ -455,7 +455,7 @@ def kayak():
         ring = []
         for s in range(24):
             a = (s / 24) * math.tau
-            ring.append(bm.verts.new((math.cos(a) * 0.145 * scale, math.sin(a) * 0.38 * scale + 0.04, z)))
+            ring.append(bm.verts.new((math.cos(a) * 0.165 * scale, math.sin(a) * 0.50 * scale + 0.02, z)))
         rings.append(ring)
     for s in range(24):
         bm.faces.new((rings[0][s], rings[0][(s + 1) % 24], rings[1][(s + 1) % 24], rings[1][s]))
@@ -464,22 +464,22 @@ def kayak():
 
     bm = bmesh.new()
     rings = []
-    for rad, z in ((0.168, 0.20), (0.148, 0.27)):
+    for rad, z in ((0.188, 0.20), (0.168, 0.27)):
         ring = []
         for s in range(24):
             a = (s / 24) * math.tau
-            ring.append(bm.verts.new((math.cos(a) * rad, math.sin(a) * 0.38 + 0.04, z)))
+            ring.append(bm.verts.new((math.cos(a) * rad, math.sin(a) * 0.52 + 0.02, z)))
         rings.append(ring)
     for s in range(24):
         bm.faces.new((rings[0][s], rings[0][(s + 1) % 24], rings[1][(s + 1) % 24], rings[1][s]))
     link_mesh("coaming", bm, dark)
 
     # Dark opening so the cockpit reads from above even if the deck seam is tight.
-    add_uv_sphere("opening", (0, 0.04, 0.30), (0.145, 0.36, 0.018), dark, 16)
-    add_uv_sphere("seat", (0, -0.02, 0.315), (0.09, 0.11, 0.016), seat_m, 12)
-    add_uv_sphere("backrest", (0, -0.16, 0.35), (0.085, 0.018, 0.055), seat_m, 10)
-    add_cube("footL", (0.065, 0.28, 0.10), (0.028, 0.055, 0.01), dark)
-    add_cube("footR", (-0.065, 0.28, 0.10), (0.028, 0.055, 0.01), dark)
+    add_uv_sphere("opening", (0, 0.02, 0.30), (0.16, 0.48, 0.018), dark, 16)
+    add_uv_sphere("seat", (0, -0.08, 0.315), (0.10, 0.12, 0.016), seat_m, 12)
+    add_uv_sphere("backrest", (0, -0.24, 0.35), (0.09, 0.018, 0.055), seat_m, 10)
+    add_cube("footL", (0.07, 0.40, 0.10), (0.03, 0.06, 0.012), dark)
+    add_cube("footR", (-0.07, 0.40, 0.10), (0.03, 0.06, 0.012), dark)
     add_cyl("hatch", (0, -1.05, 0.20), 0.07, 0.018, dark, verts=16)
     add_cyl("hatchF", (0, 1.12, 0.185), 0.052, 0.016, dark, verts=14)
 
@@ -488,9 +488,9 @@ def kayak():
     loft("wetline", stripe, 16, wet, cap=False)
 
     # Paddle laid across the cockpit, blades continuing the shaft.
-    add_cyl("shaft", (0, 0.10, 0.28), 0.014, 1.9, pad, rot=(0, math.radians(90), 0), verts=10)
+    add_cyl("shaft", (0, 0.22, 0.34), 0.014, 1.9, pad, rot=(0, math.radians(90), 0), verts=10)
     for side, sign in (("A", 1), ("B", -1)):
-        blade = add_uv_sphere(f"blade{side}", (sign * 1.12, 0.10, 0.28), (0.18, 0.055, 0.012), pad, 12)
+        blade = add_uv_sphere(f"blade{side}", (sign * 1.12, 0.22, 0.34), (0.18, 0.055, 0.012), pad, 12)
         blade.scale.x = 1.0
     add_cyl("eye", (0, 1.82, 0.10), 0.012, 0.028, metal, verts=8)
     add_cyl("eyeB", (0, -1.82, 0.10), 0.012, 0.028, metal, verts=8)
