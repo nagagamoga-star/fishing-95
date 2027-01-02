@@ -56,16 +56,40 @@ export class AdventureGame {
 
   say(text: string): void { this.message = text; }
 
-  move(dx: number, dz: number, dt: number): void {
+  /**
+   * WASD / stick step. Foot travel is relative to the current facing.
+   * Strafe and reverse keep that facing, so A/S/D cannot spin the yaw every frame.
+   * Kayak A/D turns the hull; W/S paddles along the bow.
+   */
+  steer(strafe: number, forward: number, dt: number): void {
     if (this.phase !== 'roam' && this.phase !== 'present') return;
-    const speed = this.mode === 'kayak' ? 6.2 : depthAt(this.x, this.z, this.clock.tide) > .15 ? 2.1 : 3.6;
+    if (!strafe && !forward) return;
+    if (this.mode === 'kayak') {
+      this.yaw += strafe * 1.55 * dt;
+      if (Math.abs(forward) > .01) this.stepMove(Math.sin(this.yaw) * forward, Math.cos(this.yaw) * forward, dt, false);
+      return;
+    }
+    const yaw = this.yaw;
+    const dx = Math.sin(yaw) * forward + Math.cos(yaw) * strafe;
+    const dz = Math.cos(yaw) * forward - Math.sin(yaw) * strafe;
+    const facingDot = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    this.stepMove(dx, dz, dt, facingDot > .2 * (Math.hypot(dx, dz) || 1));
+  }
+
+  move(dx: number, dz: number, dt: number): void {
+    this.stepMove(dx, dz, dt, true);
+  }
+
+  private stepMove(dx: number, dz: number, dt: number, faceTravel: boolean): void {
+    if (this.phase !== 'roam' && this.phase !== 'present') return;
+    const speed = this.mode === 'kayak' ? 3.4 : depthAt(this.x, this.z, this.clock.tide) > .15 ? 2.1 : 3.6;
     const len = Math.hypot(dx, dz) || 1;
     const nx = this.x + (dx / len) * speed * dt;
     const nz = this.z + (dz / len) * speed * dt;
     if (walkable(nx, nz, this.clock.tide, this.mode === 'kayak')) { this.x = nx; this.z = nz; }
     else if (walkable(nx, this.z, this.clock.tide, this.mode === 'kayak')) this.x = nx;
     else if (walkable(this.x, nz, this.clock.tide, this.mode === 'kayak')) this.z = nz;
-    if (dx || dz) this.yaw = Math.atan2(dx, dz);
+    if (faceTravel && (dx || dz)) this.yaw = Math.atan2(dx, dz);
     if (this.mode === 'foot' && depthAt(this.x, this.z, this.clock.tide) > .2) {
       this.noise = Math.max(this.noise, .35); this.noiseX = this.x; this.noiseZ = this.z;
     }

@@ -73,8 +73,7 @@ function loop(now: number): void {
   if (keys.has('w') || keys.has('arrowup')) forward += 1;
   if (keys.has('s') || keys.has('arrowdown')) forward -= 1;
   if (strafe || forward) {
-    const yaw = game.yaw;
-    game.move(Math.sin(yaw) * forward + Math.cos(yaw) * strafe, Math.cos(yaw) * forward - Math.sin(yaw) * strafe, dt);
+    game.steer(strafe, forward, dt);
     const depth = depthAt(game.x, game.z, game.clock.tide);
     const wet = game.mode === 'kayak' || depth > 0.04 ? 1 : ground(game.x, game.z) < 0.28 ? 0.25 : 0;
     scene.feedback.walk(game.x, game.z, wet, true, dt);

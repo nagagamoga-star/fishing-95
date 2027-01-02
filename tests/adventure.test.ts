@@ -133,4 +133,25 @@ describe('adventure loop', () => {
     g.move(0, -1, 0.4);
     expect(g.z).toBeLessThan(before);
   });
+  it('W walks forward and S, A, D keep a stable facing', () => {
+    const g = new AdventureGame(5);
+    g.yaw = Math.PI;
+    const z0 = g.z;
+    for (let i = 0; i < 20; i++) g.steer(0, 1, 1 / 30);
+    expect(g.z).toBeLessThan(z0);
+    expect(g.yaw).toBeCloseTo(Math.PI, 5);
+    const yawAfterW = g.yaw;
+    const zAfterW = g.z;
+    for (let i = 0; i < 20; i++) g.steer(0, -1, 1 / 30);
+    expect(g.yaw).toBeCloseTo(yawAfterW, 5);
+    expect(g.z).toBeGreaterThan(zAfterW);
+    const xAfterS = g.x;
+    for (let i = 0; i < 20; i++) g.steer(-1, 0, 1 / 30);
+    expect(g.yaw).toBeCloseTo(yawAfterW, 5);
+    expect(g.x).toBeGreaterThan(xAfterS);
+    const xAfterA = g.x;
+    for (let i = 0; i < 20; i++) g.steer(1, 0, 1 / 30);
+    expect(g.yaw).toBeCloseTo(yawAfterW, 5);
+    expect(g.x).toBeLessThan(xAfterA);
+  });
 });
