@@ -25,13 +25,29 @@ Venice Sunset was downloaded first and then rejected: its skyline is a city, not
 
 ## Original models
 
-Built in Blender 5.2.6 LTS from the script `scripts/blender/build_saltwake.py`. Original work for this project, not scanned from a game.
+Built in Blender 5.2.6 LTS. Original work for this project, not scanned from a game.
+
+Scripts:
+
+- `scripts/blender/build_saltwake.py` — first-pass models
+- `scripts/blender/rebuild_round2.py` — fish cross-sections and earlier heroes
+- `scripts/blender/rebuild_round3.py` — clothed fisher, estuary fish, leaf texture
+- `scripts/blender/rebuild_mangroves.py` — four structurally different mangroves
+- `scripts/blender/rebuild_heroes.py` — earlier hero pass
+
+Shipped models:
 
 - `fisher.glb` — proportioned figure with hat, shirt, shorts, shoes, vest, and idle/walk/cast/reel/twitch/talk/kayak actions
 - `kayak.glb` — hull, cockpit, seat, footrests, hatch, paddle
-- `mangrove_0.glb` … `mangrove_2.glb` — trunk, prop roots, leaf cards, pneumatophores
-- `jack.glb`, `barra.glb`, `bream.glb`, `minnow.glb`, `flathead.glb`
+- `mangrove_0.glb` — red mangrove with arching prop roots
+- `mangrove_1.glb` — grey mangrove with a field of pencil pneumatophores
+- `mangrove_2.glb` — leaning mangrove with aerial drop roots
+- `mangrove_3.glb` — young sapling
+- `jack.glb` — mangrove jack: deep compressed body, copper flank, dark eye band, spiny dorsal, projecting jaw
+- `barra.glb`, `bream.glb`, `minnow.glb`, `flathead.glb`
 - `jetty.glb`, `rod.glb`
+
+`mangrove_leaf.png` is an original leaf card with alpha, written by `rebuild_round3.py`.
 
 Blender’s glTF exporter reported Draco and MeshOptimizer as available. The shipped GLBs are uncompressed so the browser loader stays simple.
 

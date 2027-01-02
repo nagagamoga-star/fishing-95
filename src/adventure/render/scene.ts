@@ -18,74 +18,112 @@ import { QUALITY, defaultQuality, parseQuality, type Quality, type QualityName }
 const asset = (p: string) => `./assets/${p}`;
 
 const WATER_VERT = `
-uniform float uTime; uniform float uChop;
-varying vec3 vWorld; varying vec3 vN; varying float vFoam;
+uniform float uTime; uniform float uChop; uniform float uFlow;
+varying vec3 vWorld; varying vec3 vN; varying float vFoam; varying float vCrest;
 void main() {
   vec3 p = position;
-  float w = sin(p.x * .28 + uTime * 1.25) * .045 + sin(p.z * .37 - uTime * .95) * .03 + sin((p.x+p.z) * .62 + uTime * 1.8) * .018;
-  p.y += w * uChop;
-  vFoam = smoothstep(.015, .05, abs(w));
+  float t = uTime;
+  float w1 = sin(p.x * .22 + p.z * .08 + t * 1.15) * .16;
+  float w2 = sin(p.z * .31 - p.x * .06 - t * 0.92) * .10;
+  float w3 = sin((p.x + p.z) * .74 + t * 1.7) * .05;
+  float w4 = sin(p.x * 1.35 - t * 2.4) * .018 * uChop;
+  float w = (w1 + w2 + w3 + w4) * uChop;
+  p.y += w;
+  vCrest = w;
+  vFoam = smoothstep(.05, .14, w);
   vec4 world = modelMatrix * vec4(p, 1.0);
   vWorld = world.xyz;
-  float dx = cos(p.x * .28 + uTime * 1.25) * .045 * .28 + cos((p.x+p.z) * .62 + uTime * 1.8) * .018 * .62;
-  float dz = cos(p.z * .37 - uTime * .95) * .03 * .37 + cos((p.x+p.z) * .62 + uTime * 1.8) * .018 * .62;
+  float dx = cos(p.x * .22 + p.z * .08 + t * 1.15) * .12 * .22 + cos((p.x + p.z) * .74 + t * 1.7) * .04 * .74;
+  float dz = cos(p.z * .31 - p.x * .06 - t * 0.92) * .08 * .31 + cos((p.x + p.z) * .74 + t * 1.7) * .04 * .74;
   vN = normalize(vec3(-dx * uChop, 1.0, -dz * uChop));
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
 const WATER_FRAG = `
-uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSunDir; uniform vec3 uSky;
-uniform float uLight; uniform float uRain; uniform float uUnder; uniform float uNight; uniform float uTime; uniform float uTide;
-uniform sampler2D uNrm; uniform sampler2D uGround; uniform sampler2D uSand; uniform sampler2D uEnv;
-uniform float uHasEnv;
-varying vec3 vWorld; varying vec3 vN; varying float vFoam;
+uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSunDir; uniform vec3 uSky; uniform vec3 uHorizon;
+uniform float uLight; uniform float uRain; uniform float uUnder; uniform float uNight; uniform float uWarm;
+uniform float uTime; uniform float uTide; uniform float uFlow; uniform float uHasEnv;
+uniform sampler2D uNrm; uniform sampler2D uGround; uniform sampler2D uSand; uniform sampler2D uMud; uniform sampler2D uEnv;
+uniform vec4 uRipple[8];
+varying vec3 vWorld; varying vec3 vN; varying float vFoam; varying float vCrest;
 vec2 envUv(vec3 d) {
   return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
 }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
-  vec2 uv = vWorld.xz * .11 + vec2(uTime * .025, -uTime * .018);
-  vec3 nmap = texture2D(uNrm, uv).xyz * 2.0 - 1.0;
-  vec3 nmap2 = texture2D(uNrm, uv * 2.7 + vec2(-uTime * .04, uTime * .03)).xyz * 2.0 - 1.0;
-  vec3 nmap3 = texture2D(uNrm, uv * 6.5 + vec2(uTime * .07, uTime * .05)).xyz * 2.0 - 1.0;
-  vec3 n = normalize(vN + (nmap.xzy + nmap2.xzy * .45 + nmap3.xzy * .16) * 0.38);
+  float flow = uFlow;
+  vec2 drift = vec2(uTime * (0.018 + flow * 0.03), -uTime * 0.012);
+  vec2 uv = vWorld.xz * .085 + drift;
+  vec3 n1 = texture2D(uNrm, uv).xyz * 2.0 - 1.0;
+  vec3 n2 = texture2D(uNrm, uv * 2.4 + vec2(-uTime * .035, uTime * .02)).xyz * 2.0 - 1.0;
+  vec3 n3 = texture2D(uNrm, vWorld.xz * 0.55 + vec2(uTime * .06, uTime * .01)).xyz * 2.0 - 1.0;
+  // Current lines: stretched ripples running with the tide.
+  float current = sin(vWorld.x * 0.55 + vWorld.z * 0.18 + uTime * (0.7 + flow)) * 0.5 + 0.5;
+  vec3 n = normalize(vN + vec3(n1.x, 0.0, n1.y) * 0.46 + vec3(n2.x, 0.0, n2.y) * 0.24 + vec3(n3.x, 0.0, n3.y) * 0.12);
+  n.x += (current - 0.5) * 0.10;
+  n = normalize(n);
+  float rippleN = 0.0;
+  for (int i = 0; i < 8; i++) {
+    vec4 rp = uRipple[i];
+    if (rp.w < 0.01) continue;
+    float d = length(vWorld.xz - rp.xy);
+    float ring = sin(d * 18.0 - rp.z * 9.0) * exp(-d * 1.4) * rp.w * max(0.0, 1.0 - rp.z * 0.35);
+    rippleN += ring;
+  }
+  n = normalize(n + vec3(rippleN * 0.35, 0.0, rippleN * 0.22));
   vec3 view = normalize(cameraPosition - vWorld);
   float ndv = max(dot(view, n), 0.0);
-  float fres = pow(1.0 - ndv, 2.1);
+  float fres = pow(1.0 - ndv, 2.4);
   vec2 guv = vec2((vWorld.x + 58.0) / 116.0, (vWorld.z + 46.0) / 88.0);
   float bed = texture2D(uGround, guv).r * 5.0 - 3.0;
   float depth = max(0.0, uTide - bed);
-  float deepMix = smoothstep(0.18, 2.6, depth);
-  vec3 col = mix(uShallow, uDeep, deepMix);
-  vec3 sand = texture2D(uSand, vWorld.xz * 0.18 + n.xz * 0.03).rgb;
-  vec3 mud = vec3(.28, .22, .13);
-  float seeBed = 1.0 - smoothstep(0.04, 1.15, depth);
-  vec3 bedCol = mix(sand * vec3(0.86, 0.74, 0.48), mud, smoothstep(0.35, 1.3, depth));
-  float refr = sin((vWorld.x + n.x * 1.4) * 1.6 + uTime * 0.8) * 0.04;
-  col = mix(col, bedCol * (0.95 + refr), seeBed * 0.88);
+  float clarity = mix(1.15, 0.55, uRain) * mix(1.0, 0.72, smoothstep(0.2, 1.6, depth));
+  float deepMix = smoothstep(0.18, 2.4, depth);
+  vec3 absorb = exp(-depth * vec3(0.22, 0.10, 0.16) / clarity);
+  vec2 refrUv = vWorld.xz + n.xz * (0.34 + depth * 0.06);
+  vec3 sand = texture2D(uSand, refrUv * 0.18).rgb;
+  vec3 mud = texture2D(uMud, refrUv * 0.14).rgb;
+  float mudMix = smoothstep(0.35, 1.25, depth);
+  vec3 bedCol = mix(sand * vec3(0.92, 0.80, 0.52), mud * vec3(0.52, 0.44, 0.26), mudMix);
+  float caustic = sin((refrUv.x + n.x) * 3.4 + uTime * 1.2) * sin((refrUv.y - n.y) * 2.8 - uTime * 0.9);
+  bedCol *= 0.94 + max(caustic, 0.0) * 0.22 * uLight;
+  // Sandy shallows, olive mid-water, then a darker channel. Depth has to read from the spit.
+  vec3 mid = mix(uShallow, uDeep, 0.45);
+  vec3 col = mix(uShallow, mid, smoothstep(0.08, 0.85, depth));
+  col = mix(col, uDeep, smoothstep(0.9, 2.6, depth));
+  col *= mix(vec3(1.0), absorb, 0.12 + deepMix * 0.22);
+  float seeBed = (1.0 - smoothstep(0.04, 1.55, depth)) * clarity;
+  col = mix(col, bedCol * (0.98 + caustic * 0.05), seeBed * 0.92);
+  col += vec3(0.10, 0.12, 0.05) * max(caustic, 0.0) * seeBed * uLight * 0.45;
+  col += vec3(0.05, 0.06, 0.03) * (current - 0.5) * (0.4 + deepMix * 0.3);
   vec3 R = reflect(-view, n);
-  vec3 refl = mix(uSky * 0.72, vec3(0.42, 0.58, 0.62), clamp(R.y, 0.0, 1.0));
+  vec3 skyRefl = mix(uHorizon, uSky, clamp(R.y * 0.85 + 0.1, 0.0, 1.0));
+  vec3 refl = skyRefl;
   if (uHasEnv > 0.5) {
     vec3 hdr = texture2D(uEnv, envUv(R)).rgb;
-    refl = (hdr * 0.28) / (vec3(1.0) + hdr * 0.28);
+    vec3 mapped = (hdr * 0.48) / (vec3(1.0) + hdr * 0.48);
+    refl = mix(skyRefl, mapped, 0.78);
   }
-  refl = mix(refl, vec3(1.0, 0.82, 0.52), pow(max(dot(R, uSunDir), 0.0), 64.0) * 0.55);
-  col = mix(col, refl, fres * (uNight > 0.5 ? 0.28 : 0.38));
-  float spec = pow(max(dot(reflect(-uSunDir, n), view), 0.0), 180.0) * uLight * (1.0 - uRain * .55);
-  col += vec3(1.0, .94, .78) * spec * (uNight > 0.5 ? 0.4 : 1.1);
-  col *= mix(1.0, 0.38, uNight);
-  float shore = smoothstep(0.85, 0.0, depth) * smoothstep(-0.16, 0.04, depth);
-  float rippleFoam = smoothstep(0.55, 0.92, vFoam) * (1.0 - deepMix * 0.7) * 0.34;
-  float foamNoise = texture2D(uNrm, vWorld.xz * 0.55 + vec2(uTime * 0.03, -uTime * 0.02)).r;
-  float foam = max(rippleFoam, shore * (0.55 + foamNoise * 0.7));
-  col = mix(col, vec3(.90, .93, .88), foam * .82);
-  float caustic = sin(vWorld.x * 3.4 + uTime * 1.2) * sin(vWorld.z * 2.8 - uTime * 0.9);
-  col += vec3(.10, .12, .05) * max(caustic, 0.0) * seeBed * uLight * 0.45;
-  float alpha = mix(0.16, 0.84, smoothstep(0.03, 1.35, depth));
-  alpha = mix(alpha, 0.92, foam * 0.55);
+  vec3 warmSun = mix(vec3(1.0, 0.95, 0.82), vec3(1.0, 0.62, 0.28), uWarm);
+  refl = mix(refl, warmSun, pow(max(dot(R, normalize(uSunDir)), 0.0), 36.0) * (0.45 + uWarm * 0.4));
+  float reflAmt = fres * (uNight > 0.5 ? 0.34 : 0.62) * (1.0 - seeBed * 0.45);
+  col = mix(col, refl, reflAmt);
+  float spec = pow(max(dot(reflect(-normalize(uSunDir), n), view), 0.0), 140.0) * uLight * (1.0 - uRain * .6);
+  col += warmSun * spec * (uNight > 0.5 ? 0.28 : 1.05);
+  col *= mix(1.0, 0.34, uNight);
+  float shore = smoothstep(0.85, 0.0, depth) * smoothstep(-0.16, 0.05, depth);
+  float foamNoise = texture2D(uNrm, vWorld.xz * 0.7 + vec2(uTime * 0.04, -uTime * 0.025)).r;
+  float broken = smoothstep(0.38, 0.74, foamNoise + vFoam * 0.4);
+  float foam = max(vFoam * 0.28 * (1.0 - deepMix), shore * broken);
+  foam = max(foam, abs(rippleN) * 0.55);
+  col = mix(col, vec3(0.88, 0.90, 0.82), clamp(foam, 0.0, 0.9));
+  float alpha = mix(0.10, 0.88, smoothstep(0.02, 1.9, depth));
+  alpha = mix(alpha, 0.28, seeBed * 0.78);
+  alpha = mix(alpha, 0.94, foam * 0.45);
   if (uUnder > .5) {
-    float shimmer = 0.55 + 0.45 * max(dot(n, vec3(0.0, 1.0, 0.0)), 0.0);
-    col = mix(vec3(.08, .28, .30), vec3(.55, .78, .74), shimmer * 0.65);
-    alpha = 0.38;
+    float shimmer = 0.45 + 0.55 * max(dot(n, vec3(0.0, 1.0, 0.0)), 0.0);
+    col = mix(vec3(0.04, 0.12, 0.10), vec3(0.22, 0.38, 0.28), shimmer);
+    alpha = 0.42;
   }
   gl_FragColor = vec4(col, alpha);
 }`;
@@ -128,10 +166,11 @@ function waterNormal(): THREE.CanvasTexture {
   const g = c.getContext('2d')!;
   const img = g.createImageData(256, 256);
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-    const n = fbm(x * .07, y * .07);
+    const n = fbm(x * .11, y * .11);
+    const n2 = fbm(x * .23 + 4, y * .19);
     const i = (y * 256 + x) * 4;
-    img.data[i] = 128 + (n - .5) * 90;
-    img.data[i + 1] = 128 + (fbm(x * .07 + 9, y * .07) - .5) * 90;
+    img.data[i] = 128 + (n - .5) * 108 + (n2 - .5) * 28;
+    img.data[i + 1] = 128 + (fbm(x * .11 + 9, y * .11) - .5) * 108;
     img.data[i + 2] = 255;
     img.data[i + 3] = 255;
   }
@@ -237,7 +276,7 @@ export class EstuaryScene {
     this.scaleMap = scaleTexture();
     this.scene.add(this.terrain(sandD, sandN, sandR, mudD, mudN, grassD, dampD));
     this.makeSky();
-    this.makeWater(sandD);
+    this.makeWater(sandD, mudD);
     await this.loadModels();
     this.placeMangroves(barkD);
     await this.scatterProps();
@@ -370,18 +409,23 @@ export class EstuaryScene {
     this.scene.add(this.skyDome);
   }
 
-  private makeWater(sandD: THREE.Texture | null): void {
+  private makeWater(sandD: THREE.Texture | null, mudD: THREE.Texture | null = null): void {
     const nrm = waterNormal();
     const sand = sandD ?? nrm;
+    const mud = mudD ?? sand;
+    const ripples = Array.from({ length: 8 }, () => new THREE.Vector4());
     this.waterMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
-        uTime: { value: 0 }, uChop: { value: 1 }, uTide: { value: 0 },
-        uDeep: { value: new THREE.Color(0x0d4c56) }, uShallow: { value: new THREE.Color(0x3d8f78) },
-        uSunDir: { value: new THREE.Vector3(.3, .8, .4) }, uSky: { value: new THREE.Color(0x9ec4d4) },
-        uLight: { value: 1 }, uRain: { value: 0 }, uUnder: { value: 0 }, uNight: { value: 0 }, uNrm: { value: nrm },
-        uGround: { value: this.groundMap() }, uSand: { value: sand },
+        uTime: { value: 0 }, uChop: { value: 1 }, uTide: { value: 0 }, uFlow: { value: 0 },
+        uDeep: { value: new THREE.Color(0x0c3a3c) }, uShallow: { value: new THREE.Color(0xb7c878) },
+        uSunDir: { value: new THREE.Vector3(.3, .8, .4) }, uSky: { value: new THREE.Color(0x6f93b0) },
+        uHorizon: { value: new THREE.Color(0xc4b496) },
+        uLight: { value: 1 }, uRain: { value: 0 }, uUnder: { value: 0 }, uNight: { value: 0 }, uWarm: { value: 0 },
+        uNrm: { value: nrm },
+        uGround: { value: this.groundMap() }, uSand: { value: sand }, uMud: { value: mud },
         uEnv: { value: nrm }, uHasEnv: { value: 0 },
+        uRipple: { value: ripples },
       },
       vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
     });
@@ -393,7 +437,7 @@ export class EstuaryScene {
 
   private async loadModels(): Promise<void> {
     const gltf = new GLTFLoader();
-    const names = ['fisher', 'kayak', 'mangrove_0', 'mangrove_1', 'mangrove_2', 'jack', 'barra', 'bream', 'minnow', 'flathead', 'jetty', 'rod', 'rocks', 'crab'];
+    const names = ['fisher', 'kayak', 'mangrove_0', 'mangrove_1', 'mangrove_2', 'mangrove_3', 'jack', 'barra', 'bream', 'minnow', 'flathead', 'jetty', 'rod', 'rocks', 'crab'];
     await Promise.all(names.map(async (n) => {
       try {
         const g = await gltf.loadAsync(asset(`models/${n}.glb`));
@@ -486,7 +530,7 @@ export class EstuaryScene {
   }
 
   private placeMangroves(bark: THREE.Texture | null): void {
-    const proto = [this.models.get('mangrove_0'), this.models.get('mangrove_1'), this.models.get('mangrove_2')];
+    const proto = [this.models.get('mangrove_0'), this.models.get('mangrove_1'), this.models.get('mangrove_2'), this.models.get('mangrove_3')];
     let n = 0;
     for (let i = 0; n < this.quality.mangroveCount && i < 280; i++) {
       const hx = Math.sin(i * 12.9898) * 43758.5453;
@@ -494,17 +538,19 @@ export class EstuaryScene {
       const x = -52 + (hx - Math.floor(hx)) * 104;
       const z = -42 + (hz - Math.floor(hz)) * 30;
       if (ground(x, z) < .02) continue;
-      const src = proto[i % 3];
+      // Foreground fringe uses the leaning and prop-root forms; inland uses grey mangrove and saplings.
+      const kind = z > -16 ? (i % 5 === 0 ? 3 : i % 4) : (i % 4);
+      const src = proto[kind] ?? proto[i % 3];
       const tree = src ? src.clone(true) : this.fallbackMangrove();
       tree.position.set(x, ground(x, z), z);
       tree.rotation.y = i * 1.7;
-      const tall = 0.72 + ((i * 17) % 10) * 0.07;
-      tree.scale.set(tall * (0.9 + (i % 3) * 0.06), tall, tall * (0.92 + (i % 4) * 0.04));
+      const tall = kind === 3 ? 0.7 + (i % 4) * 0.06 : 0.82 + ((i * 17) % 10) * 0.08;
+      tree.scale.set(tall * (0.88 + (i % 3) * 0.08), tall * (kind === 2 ? 0.92 : 1), tall * (0.9 + (i % 4) * 0.05));
       this.dressMangrove(tree, bark, i);
       this.scene.add(tree); this.mangroves.push(tree); n++;
     }
     for (let i = 0; i < 12; i++) {
-      const src = proto[i % 3];
+      const src = proto[i % 4];
       const tree = src ? src.clone(true) : this.fallbackMangrove();
       tree.position.set(16 + (i % 6) * 2.2, ground(16, -16), -15 - Math.floor(i / 6) * 2.4);
       tree.scale.setScalar(1.05 + (i % 3) * 0.08);
@@ -516,7 +562,7 @@ export class EstuaryScene {
       const x = -36 + i * 4.1;
       const z = -11.5 - (i % 3) * 1.4;
       if (ground(x, z) < -0.2) continue;
-      const src = proto[i % 3];
+      const src = proto[i % 4];
       const tree = src ? src.clone(true) : this.fallbackMangrove();
       tree.position.set(x, ground(x, z), z);
       tree.rotation.y = i * 0.9;
@@ -526,7 +572,7 @@ export class EstuaryScene {
     }
     // Roots and snags in the shallows, visible from Look Under.
     for (let i = 0; i < 10; i++) {
-      const src = proto[i % 3];
+      const src = proto[i % 4];
       if (!src) continue;
       const tree = src.clone(true);
       const x = -16 + i * 3.2, z = 11.2 - (i % 3) * 0.8;
@@ -547,10 +593,13 @@ export class EstuaryScene {
         const barkMap = this.gumBark ?? bark;
         if (barkMap && m.name === 'bark') { m.map = barkMap; m.color.set(0x9a7450); m.roughness = 0.86; }
         if (m.name === 'leaf' || m.name === 'leaf2' || m.name === 'leaf3') {
-          const greens = [0x2f6a32, 0x3d7a38, 0x245828, 0x4a8440, 0x356b2c];
+          const greens = [0xd7efc4, 0xc5e6b0, 0xe4f2cc, 0xb7dc9a, 0xcfe8b4];
           m.color.set(greens[(i + m.name.length) % greens.length]!);
           m.roughness = .62; m.side = THREE.DoubleSide;
           m.metalness = 0;
+          m.transparent = true;
+          m.alphaTest = 0.35;
+          m.depthWrite = true;
         }
         return m;
       });
@@ -796,10 +845,23 @@ export class EstuaryScene {
         if (mat.name === 'body') {
           mat.vertexColors = true;
           mat.color.set(0xffffff);
-          if (this.scaleMap) { mat.map = this.scaleMap; mat.map.repeat.set(4, 2); }
+          // The scale sheet reads as a checker on the jack. Keep it for the other species.
+          if (this.scaleMap && key !== 'jack') { mat.map = this.scaleMap; mat.map.repeat.set(4, 2); }
         }
         mat.roughness = Math.min(mat.roughness, .32);
         mat.metalness = 0.06;
+        if (mat.name === 'body' || mat.name === 'fin') {
+          mat.onBeforeCompile = (shader) => {
+            shader.uniforms.uSwim = { value: 0 };
+            mat.userData.swim = shader.uniforms.uSwim;
+            shader.vertexShader = `uniform float uSwim;\n${shader.vertexShader}`.replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+               float tail = smoothstep(0.16, -0.22, transformed.z);
+               transformed.x += sin(transformed.z * 14.0 + uSwim) * 0.028 * tail;`,
+            );
+          };
+        }
         mesh.material = mat;
       });
       return cloned;
@@ -830,12 +892,25 @@ export class EstuaryScene {
     this.water.position.y = tide;
     this.waterMat.uniforms.uTide.value = tide;
     this.waterMat.uniforms.uTime.value = g.time;
-    this.waterMat.uniforms.uChop.value = 1 + g.clock.rain * .7 + (this.storm ? .6 : 0);
+    this.waterMat.uniforms.uFlow.value = g.clock.flow;
+    this.waterMat.uniforms.uChop.value = 1 + g.clock.rain * .7 + (this.storm ? .6 : 0) + Math.abs(g.clock.flow) * 0.25;
+    const rippleSlots = this.waterMat.uniforms.uRipple.value as THREE.Vector4[];
+    for (let i = 0; i < 8; i++) {
+      const r = this.feedback.ripples[i];
+      if (r) rippleSlots[i]!.set(r.x, r.z, r.age, r.strength);
+      else rippleSlots[i]!.set(0, 0, 0, 0);
+    }
     this.waterMat.uniforms.uLight.value = g.clock.light;
     this.waterMat.uniforms.uRain.value = g.clock.rain;
     this.waterMat.uniforms.uUnder.value = this.under || g.under ? 1 : 0;
     this.waterMat.uniforms.uNight.value = light.label === 'night' ? 1 : 0;
+    this.waterMat.uniforms.uWarm.value = light.label === 'golden hour' || light.label === 'sunset' || light.label === 'dawn' ? 1 : 0;
     this.waterMat.uniforms.uSky.value.setRGB(...light.sky);
+    this.waterMat.uniforms.uHorizon.value.setRGB(
+      light.label === 'night' ? 0.06 : light.label === 'sunset' || light.label === 'golden hour' ? 0.86 : 0.62,
+      light.label === 'night' ? 0.08 : light.label === 'sunset' || light.label === 'golden hour' ? 0.48 : 0.58,
+      light.label === 'night' ? 0.12 : light.label === 'sunset' || light.label === 'golden hour' ? 0.28 : 0.52,
+    );
 
     const ang = light.sunAzimuth;
     const elev = light.label === 'night' ? 0.42 : Math.max(0.08, light.sunElevation);
@@ -946,6 +1021,12 @@ export class EstuaryScene {
       m.position.set(f.x, f.y, f.z);
       m.rotation.y = f.yaw + Math.PI + Math.sin(g.time * 6 + f.id) * 0.08;
       m.rotation.z = Math.sin(g.time * 9 + f.id) * .12;
+      m.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+        const swim = mat?.userData?.swim as { value: number } | undefined;
+        if (swim) swim.value = g.time * 9 + f.id;
+      });
       const scale = f.kind.name === 'Minnow' ? 1.6 : f.kind.name === 'Mangrove Jack' ? 1.25 : f.kind.name === 'Barramundi' ? 1.2 : 1.15;
       m.scale.setScalar(scale);
     }
@@ -974,9 +1055,9 @@ export class EstuaryScene {
         const tz = g.z + 1.1 + s * 0.18;
         if (ground(tx, tz) > tide + 0.04) { lx = tx; lz = tz; break; }
       }
-      this.landedFish.position.set(lx, ground(lx, lz) + 0.07, lz);
-      this.landedFish.rotation.set(0.15, g.yaw + Math.PI * 0.5, 1.15 + Math.sin(g.time * 14) * 0.18);
-      this.landedFish.scale.setScalar(1.35);
+      this.landedFish.position.set(lx, ground(lx, lz) + 0.09, lz);
+      this.landedFish.rotation.set(0.08, g.yaw + Math.PI * 0.5, 0.22 + Math.sin(g.time * 14) * 0.08);
+      this.landedFish.scale.setScalar(0.92);
       this.landedFish.traverse((o) => {
         const mesh = o as THREE.Mesh;
         const mat = mesh.material as THREE.MeshStandardMaterial;
