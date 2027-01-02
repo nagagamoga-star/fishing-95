@@ -2,6 +2,7 @@ import './style.css';
 import { AdventureGame } from './sim/game';
 import { EstuaryScene } from './render/scene';
 import { mountHud } from './ui/hud';
+import { depthAt, ground } from './sim/terrain';
 
 const game = new AdventureGame(Date.now() % 100000);
 const view = document.getElementById('view')!;
@@ -20,6 +21,8 @@ const hud = mountHud(document.getElementById('hud')!, game, {
   net: () => game.net(),
   dismiss: () => game.dismissCatch(),
   stick: (x, z) => { stick = { x, z }; },
+  quality: (q) => scene.setQuality(q),
+  storm: () => scene.storm,
 });
 
 window.addEventListener('keydown', (e) => {
@@ -54,11 +57,16 @@ window.addEventListener('pointermove', (e) => {
 });
 window.addEventListener('pointerup', (e) => { if (look && look.id === e.pointerId) look = null; });
 
-if (location.hash === '#debug') (window as unknown as { adventure: AdventureGame }).adventure = game;
+if (location.hash === '#debug') {
+  (window as unknown as { adventure: AdventureGame; estuary: EstuaryScene }).adventure = game;
+  (window as unknown as { estuary: EstuaryScene }).estuary = scene;
+}
+void scene.ready;
 
 let last = performance.now();
 function loop(now: number): void {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
+  scene.moving = false;
   let strafe = stick.x, forward = -stick.z;
   if (keys.has('a') || keys.has('arrowleft')) strafe -= 1;
   if (keys.has('d') || keys.has('arrowright')) strafe += 1;
@@ -67,6 +75,10 @@ function loop(now: number): void {
   if (strafe || forward) {
     const yaw = game.yaw;
     game.move(Math.sin(yaw) * forward + Math.cos(yaw) * strafe, Math.cos(yaw) * forward - Math.sin(yaw) * strafe, dt);
+    const depth = depthAt(game.x, game.z, game.clock.tide);
+    const wet = game.mode === 'kayak' || depth > 0.04 ? 1 : ground(game.x, game.z) < 0.28 ? 0.25 : 0;
+    scene.feedback.walk(game.x, game.z, wet, true, dt);
+    scene.moving = true;
   }
   if (game.phase === 'bite' && (keys.has(' ') || game.reel)) game.strike();
   game.step(dt);

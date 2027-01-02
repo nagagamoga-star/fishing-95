@@ -39,6 +39,8 @@ export class AdventureGame {
   noise = 0; noiseX = 0; noiseZ = 0;
   lastCatch: JournalEntry | null = null;
   time = 0;
+  /** Debug captures freeze the clock so a chosen hour and weather stay put. */
+  clockPaused = false;
 
   constructor(seed = 7) {
     this.rng = makeRng(seed);
@@ -156,7 +158,7 @@ export class AdventureGame {
 
   step(dt: number): void {
     this.time += dt;
-    stepClock(this.clock, dt * .045);
+    if (!this.clockPaused) stepClock(this.clock, dt * .045);
     this.noise = Math.max(0, this.noise - dt * .4);
     if (this.phase === 'charging') { this.chargeT += dt; this.power = (1 - Math.cos(this.chargeT * 2.6)) / 2; }
     else if (this.phase === 'flying') { this.flyT += dt; if (this.flyT > .55) { this.phase = 'present'; } }

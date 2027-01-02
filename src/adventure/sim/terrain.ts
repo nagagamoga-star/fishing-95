@@ -16,13 +16,17 @@ export const LANDMARKS = {
 export function ground(x: number, z: number): number {
   const n = fbm(x * .045 + 3, z * .045);
   const spit = 1.15 - Math.max(0, z - 14) * .01 - Math.abs(x) * .012;
-  const north = z < -18 ? 1.4 + ( -18 - z) * .08 : -9;
-  const banks = Math.abs(x) > 38 ? 1.1 + (Math.abs(x) - 38) * .12 : -9;
+  const northT = clamp((-10 - z) / 10, 0, 1);
+  const north = northT <= 0 ? -9 : northT * northT * (3 - 2 * northT) * (1.15 + Math.max(0, -18 - z) * .06);
+  const bankT = clamp((Math.abs(x) - 34) / 8, 0, 1);
+  const banks = bankT <= 0 ? -9 : bankT * bankT * (3 - 2 * bankT) * (1.05 + Math.max(0, Math.abs(x) - 38) * .1);
   let h = -1.55 + n * .55;
   /* main channel */
   h -= Math.max(0, 1 - Math.abs(x) / 16) * 1.35;
-  /* sand spit south */
-  if (z > 16) h = Math.max(h, spit + n * .25);
+  /* sand spit south: a sloping beach, not a cliff */
+  const spitW = clamp((z - 13.4) / 3.4, 0, 1);
+  const spitBlend = spitW * spitW * (3 - 2 * spitW);
+  if (spitBlend > 0) h = h * (1 - spitBlend) + Math.max(h, spit + n * .25) * spitBlend;
   if (z > 24) h = Math.max(h, 0.85 + n * .2);
   /* mangrove banks */
   h = Math.max(h, north, banks);

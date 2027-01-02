@@ -3,12 +3,15 @@ import type { AdventureGame } from '../sim/game';
 export function mountHud(root: HTMLElement, game: AdventureGame, hooks: {
   castDown: () => void; castUp: () => void; reel: (on: boolean) => void; twitch: () => void;
   kayak: () => void; talk: () => void; under: () => void; net: () => void; dismiss: () => void;
-  stick: (x: number, z: number) => void;
+  stick: (x: number, z: number) => void;   quality: (q: 'low' | 'medium' | 'high' | 'cinematic') => void;
+  storm?: () => boolean;
 }): { sync: () => void } {
   root.innerHTML = `
-    <div class="top">
-      <div><strong>Saltwake</strong> <span id="cond"></span></div>
+    <div class="top glass">
+      <div><strong>Saltwake Estuary</strong> <span id="cond"></span></div>
       <div id="hint"></div>
+      <div class="meters"><span id="tide"></span><span id="wind"></span></div>
+      <label class="q">Quality <select id="quality"><option>low</option><option>medium</option><option>high</option><option>cinematic</option></select></label>
     </div>
     <div class="msg" id="msg"></div>
     <div class="quest" id="quest"></div>
@@ -21,12 +24,15 @@ export function mountHud(root: HTMLElement, game: AdventureGame, hooks: {
     <div class="stick" id="stick"><b></b></div>
     <div class="look" id="look"></div>
     <div class="btns">
-      <button id="cast">Cast</button>
-      <button id="reel">Reel</button>
-      <button id="twitch">Twitch</button>
-      <button id="kayak">Kayak</button>
-      <button id="talk">Talk</button>
-      <button id="under">Look under</button>
+      <button id="cast" aria-label="Cast"><i class="ico cast"></i>Cast</button>
+      <button id="reel" aria-label="Reel"><i class="ico reel"></i>Reel</button>
+      <button id="twitch" aria-label="Twitch"><i class="ico twitch"></i>Twitch</button>
+      <button id="kayak" aria-label="Kayak"><i class="ico kayak"></i>Kayak</button>
+      <button id="talk" aria-label="Talk"><i class="ico talk"></i>Talk</button>
+      <button id="under" aria-label="Look under"><i class="ico under"></i>Look under</button>
+    </div>
+    <div class="prompt" id="prompt"></div>
+    <div class="compass" id="compass" aria-hidden="true"><b></b><span>tide</span>
     </div>
     <div class="power" id="power" hidden><i></i></div>
     <p class="help">Phone: left stick move, right side look. Hold Cast, release to throw. Hold Reel. Desktop: WASD, mouse drag, Space cast, R reel, T twitch, E talk, K kayak, U under.</p>
@@ -58,11 +64,24 @@ export function mountHud(root: HTMLElement, game: AdventureGame, hooks: {
   $('net').onclick = hooks.net;
   $('catch').onclick = hooks.dismiss;
   ($('drag') as HTMLInputElement).oninput = () => { game.drag = Number(($('drag') as HTMLInputElement).value); };
+  const qsel = $('quality') as HTMLSelectElement;
+  qsel.value = new URLSearchParams(location.search).get('q') || (matchMedia('(pointer: coarse)').matches || innerWidth < 700 ? 'low' : innerWidth < 1100 ? 'medium' : 'high');
+  qsel.onchange = () => hooks.quality(qsel.value as 'low' | 'medium' | 'high' | 'cinematic');
 
   return {
     sync() {
-      $('cond').textContent = game.conditions + ' · ' + game.biteHint;
+      const storm = hooks.storm?.() ?? false;
+      const cond = storm ? game.conditions.replace(game.clock.weather, 'storm') : game.conditions;
+      const hour = Math.floor(game.clock.hour);
+      const minute = Math.floor((game.clock.hour - hour) * 60);
+      $('cond').textContent = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} · ${cond} · ${game.biteHint}`;
       $('hint').textContent = game.mode === 'kayak' ? 'Kayak' : 'On foot';
+      $('tide').textContent = game.clock.flow > .25 ? 'Tide making' : game.clock.flow < -.25 ? 'Tide running out' : 'Slack water';
+      $('wind').textContent = storm ? 'Gale' : game.clock.rain ? 'Wind rising' : 'Light breeze';
+      const needle = $('compass').querySelector('b')!;
+      needle.style.transform = `rotate(${game.clock.flow * 70}deg)`;
+      const prompt = $('prompt');
+      prompt.textContent = game.phase === 'bite' ? 'Strike — tap Cast' : game.phase === 'fight' ? 'Hold Reel, ease the drag' : game.phase === 'charging' ? 'Release to cast' : '';
       $('msg').textContent = game.message;
       $('quest').textContent = (game.quest.done ? '✓ ' : '') + game.quest.title + ' — ' + game.quest.text;
       const fight = $('fight'); fight.hidden = game.phase !== 'fight';
@@ -77,7 +96,11 @@ export function mountHud(root: HTMLElement, game: AdventureGame, hooks: {
       const c = $('catch');
       c.hidden = game.phase !== 'landed';
       if (game.lastCatch) c.textContent = `${game.lastCatch.name} · ${game.lastCatch.kg} kg · ${game.lastCatch.place}. Tap to keep fishing.`;
-      $('under').textContent = game.under ? 'Come up' : 'Look under';
+      $('under').innerHTML = `<i class="ico under"></i>${game.under ? 'Come up' : 'Look under'}`;
+      $('cast').classList.toggle('on', game.phase === 'charging' || game.phase === 'bite');
+      $('reel').classList.toggle('on', game.reel || game.phase === 'fight');
+      $('kayak').classList.toggle('on', game.mode === 'kayak');
+      $('under').classList.toggle('on', game.under);
     },
   };
 }

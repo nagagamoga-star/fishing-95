@@ -7,6 +7,7 @@ test('Saltwake loads on a phone and a catch can happen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/adventure/#debug');
   await expect(page.locator('#estuary')).toBeVisible({ timeout: 30000 });
+  await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 60000 });
   await expect(page.locator('#quest')).toContainText("Mara");
   await page.waitForFunction(() => (window as unknown as { adventure?: unknown }).adventure);
   const landed = await page.evaluate(() => (window as unknown as { adventure: { debugCatchJack: () => boolean; journal: { name: string }[] } }).adventure.debugCatchJack());
@@ -22,6 +23,7 @@ test('Saltwake loads on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/adventure/');
   await expect(page.locator('#estuary')).toBeVisible({ timeout: 30000 });
+  await page.waitForFunction(() => document.body.dataset.ready === '1', null, { timeout: 60000 });
   await expect(page.locator('#cast')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
